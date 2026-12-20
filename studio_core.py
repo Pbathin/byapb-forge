@@ -13,6 +13,7 @@ from neural_engine import installed_models, require_model, grounded_events, vali
 from forge_rag import Passage, LexicalIndex, Match, DEFAULT_CORPUS, load_corpus, answer, ollama_generator
 from forge_vectors import HybridIndex, ollama_embeddings
 from evaluate_hybrid import metrics
+from nexus_engine import NexusStore, collection_name
 
 MAX_DOCS = 20
 MAX_TEXT = 8000
@@ -52,6 +53,7 @@ class Studio:
         self.allow_ollama = allow_ollama
         self.lock = RLock()
         self.vector_cache = OrderedDict()
+        self.nexus=NexusStore(self.db_path)
         self.builtin = load_corpus(DEFAULT_CORPUS)
         self.cases = json.loads((ROOT / "retrieval_cases.json").read_text(encoding="utf-8"))
         with self.connect() as db:
@@ -83,6 +85,8 @@ class Studio:
                 raise ValueError("Document limit reached. Remove a document before adding another.")
             doc_id = "local-" + uuid.uuid4().hex
             db.execute("INSERT INTO documents VALUES (?, ?, ?)", (doc_id, title, text))
+            self.nexus.invalidate(db)
+            self.vector_cache.clear()
         return {"id": doc_id, "title": title}
 
     def delete(self, payload):
@@ -90,13 +94,17 @@ class Studio:
         with self.lock, self.connect() as db:
             if db.execute("DELETE FROM documents WHERE id=?", (doc_id,)).rowcount != 1:
                 raise ValueError("Local document not found.")
-        with self.lock: self.vector_cache.clear()
+            self.nexus.invalidate(db)
+            self.vector_cache.clear()
         return {"deleted": True}
 
     def passages(self, scope):
-        if scope not in ("all", "sample", "local"): raise ValueError("Invalid corpus scope.")
-        custom = [] if scope == "sample" else [p for d in self.docs() for p in document_passages(d)]
-        result = ([] if scope == "local" else self.builtin) + custom
+        if isinstance(scope,str) and scope.startswith("nexus:"):
+            result=self.nexus.passages(collection_name(scope[6:]))
+        else:
+            if scope not in ("all", "sample", "local"): raise ValueError("Invalid corpus scope.")
+            custom = [] if scope == "sample" else [p for d in self.docs() for p in document_passages(d)]+self.nexus.passages()
+            result = ([] if scope == "local" else self.builtin) + custom
         if not result: raise ValueError("Import a document or choose the sample corpus.")
         return result
 
@@ -105,21 +113,58 @@ class Studio:
         try: return {"enabled":True,"connected":True,"models":installed_models()}
         except (ValueError,OSError,TimeoutError): return {"enabled":True,"connected":False,"models":[]}
 
-    def semantic_index(self, passages, model, threshold):
-        info = require_model(model)
-        # Never persist embeddings. Cache only 2 small indexes for repeated local questions.
-        digest = sha256(json.dumps([(p.citation,p.title,p.text) for p in passages],ensure_ascii=False).encode()).hexdigest()
-        key = (info["name"],info["digest"],digest,threshold)
+    def nexus_import(self,payload,pdf=False):
+        with self.lock:
+            result=self.nexus.import_files(payload,pdf=pdf);self.vector_cache.clear();return result
+
+    def nexus_delete(self,payload):
+        with self.lock:
+            result=self.nexus.delete(payload);self.vector_cache.clear();return result
+
+    def clear_vectors(self):
+        with self.lock:
+            self.nexus.clear();self.vector_cache.clear();return {"cleared":True}
+
+    def semantic_index(self, passages, model, threshold, epoch=None):
+        info=require_model(model)
+        epoch=self.nexus.epoch() if epoch is None else epoch
+        corpus=sha256(json.dumps([(p.citation,p.title,p.text) for p in passages],ensure_ascii=False).encode()).hexdigest()
+        key=(info["name"],info["digest"],corpus,threshold,epoch)
         with self.lock:
             if key in self.vector_cache:
                 self.vector_cache.move_to_end(key)
                 return self.vector_cache[key]
-        index=HybridIndex(passages,ollama_embeddings(model,timeout=60),vector_min=threshold)
+        vectors=self.nexus.get_vectors(info["name"],info["digest"],corpus,len(passages)) if info["digest"] else None
+        index=HybridIndex(passages,ollama_embeddings(model,timeout=60),vector_min=threshold,precomputed=vectors)
+        index.storage="persistent reuse" if vectors is not None else "built"
+        if vectors is None:
+            self.nexus.put_vectors(info["name"],info["digest"],corpus,index.vectors,epoch)
         with self.lock:
-            self.vector_cache[key]=index
-            self.vector_cache.move_to_end(key)
-            while len(self.vector_cache)>2: self.vector_cache.popitem(last=False)
+            if self.nexus.epoch()==epoch:
+                self.vector_cache[key]=index
+                self.vector_cache.move_to_end(key)
+                while len(self.vector_cache)>2:self.vector_cache.popitem(last=False)
         return index
+
+    def benchmark(self,payload):
+        models=payload.get("models",[])
+        threshold=payload.get("threshold",0.55)
+        if not isinstance(models,list) or len(models)>2 or any(not isinstance(m,str) or not m.strip() for m in models) or len(set(models))!=len(models):
+            raise ValueError("Select at most two distinct installed embedding models.")
+        if type(threshold) not in (int,float) or not 0.1<=threshold<=0.95:raise ValueError("Invalid threshold.")
+        if models and not self.allow_ollama:raise ValueError("Local Ollama is disabled.")
+        reports=[]
+        for name,kind in [("BM25","lexical"),("Hashed hybrid","hashed")]+[(m,"semantic") for m in models]:
+            try:
+                start=time.perf_counter()
+                idx=LexicalIndex(self.builtin) if kind=="lexical" else HybridIndex(self.builtin) if kind=="hashed" else self.semantic_index(self.builtin,name,threshold)
+                build_ms=round((time.perf_counter()-start)*1000,2)
+                report=metrics(idx,self.cases)
+                reports.append({"name":name,"kind":kind,"build_ms":build_ms,"storage":getattr(idx,"storage","in-memory"),**report,"false_positive_unknown":report["unanswerable"]-report["abstained"]})
+            except (ValueError,OSError,TimeoutError):
+                if kind!="semantic":raise
+                reports.append({"name":name,"kind":kind,"error":"Model unavailable or incompatible with the embedding task."})
+        return {"reports":reports,"threshold":threshold,"dataset":"50 synthetic questions; sample corpus only"}
 
     def retrieve(self, payload):
         query = bounded_string(payload.get("query"), "Question", 500)
@@ -138,9 +183,10 @@ class Studio:
             raise ValueError("Similarity threshold must be 0.10–0.95.")
         if chat_model: require_model(chat_model)
         started = time.perf_counter()
+        epoch=self.nexus.epoch()
         passages = self.passages(scope)
         lexical = LexicalIndex(passages).search(query, 5)
-        hybrid = self.semantic_index(passages, vector_model, threshold) if vector_model else HybridIndex(passages, vector_min=threshold)
+        hybrid = self.semantic_index(passages, vector_model, threshold,epoch) if vector_model else HybridIndex(passages, vector_min=threshold)
         vector = hybrid.vector_search(query, 5)
         # Fuse the exact displayed candidate sets rather than fetching model embeddings twice.
         scores, sources = {}, {}
@@ -153,7 +199,7 @@ class Studio:
         matches = {"lexical": lexical, "vector": vector, "hybrid": fused}[strategy][:limit]
         response = answer(query, SelectedIndex(matches), ollama_generator(chat_model, timeout=45) if chat_model else None)
         return {**response, "query":query, "strategy":strategy, "corpus_size":len(passages),
-                "embedding":"ollama" if vector_model else "hashed features", "threshold":threshold, "embedding_model":vector_model or None,
+                "embedding":"ollama" if vector_model else "hashed features", "threshold":threshold, "embedding_model":vector_model or None, "index_storage":getattr(hybrid,"storage","in-memory"),
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
                 "lexical":[public_match(m) for m in lexical], "vector":[public_match(m) for m in vector],
                 "fused":[public_match(m) for m in fused], "selected":[public_match(m) for m in matches]}

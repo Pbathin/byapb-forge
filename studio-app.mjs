@@ -1,11 +1,14 @@
 import {el,text,button,badge,panel,field,select,input,textarea,metric,empty,alert,evidenceCard,table,api,action} from './studio-components.mjs';
 import {neuralLab,cancelNeural} from './neural-ui.mjs';
+import {nexusLab} from './nexus-ui.mjs';
+import {workflowGraph} from './workflow-graph.mjs';
 import {authorize,redact} from './forge-security.mjs';
 
 const nav=[
  ['retrieval','Retrieval','⟐','RAG Playground','Inspect the evidence behind every answer.'],
  ['neural','Neural','✳','Neural Lab','Stream local model responses and execute controlled AI workflows.'],
  ['documents','Documents','▤','Document Library','Build your own bounded, local knowledge base.'],
+ ['nexus','Nexus','⌬','Nexus Workspace','Explore source intelligence, persistent vector indexes and measured model performance.'],
  ['evaluation','Evaluation','▥','Evaluation Lab','Measure retrieval quality against transparent ground truth.'],
  ['agents','Workflows','⌘','Agent Lab','Trace bounded tool workflows, one step at a time.'],
  ['security','Security','◇','Security Lab','Explore access boundaries and untrusted input.']
@@ -15,7 +18,7 @@ const app=document.querySelector('#app');
 const main=el('main',{id:'main',tabindex:'-1'});
 const navEl=el('nav',{'aria-label':'Studio modules',class:'nav'});
 const connection=el('span',{class:'connection'},'Connecting…');
-const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.4.0')));
+const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.5.0')));
 const rail=el('aside',{class:'rail'},el('div',{class:'rail-top'},el('span',{class:'eyebrow'},'WORKSPACE'),navEl),el('div',{class:'rail-bottom'},el('span',{class:'local-orbit','aria-hidden':'true'},'◉'),el('strong',{},'Local environment'),text('No cloud services. Your data stays on this machine.'),el('a',{href:'https://github.com/Pbathin/byapb-forge',target:'_blank',rel:'noopener noreferrer',class:'repo-link'},'Source repository ↗')));
 app.append(header,el('div',{class:'shell'},rail,main));
 const scopeSelect=()=>select([['all','Sample + local'],['sample','Sample corpus'],['local','Local documents only']],'all');
@@ -94,7 +97,7 @@ function agents(){
   const scope=scopeSelect(),status=el('div',{class:'status','aria-live':'polite'}),out=el('div',{class:'result-stack'},empty('Run a workflow to see the actual bounded tool trace.'));
   const run=button('Execute workflow →',()=>action(run,status,async()=>{
     const r=await api('agent',{task:task.value,query:q.value,scope:scope.value});
-    out.replaceChildren(panel('Execution trace','Deterministic orchestration · no unrestricted model actions.',el('ol',{class:'trace'},r.steps.map((s,i)=>el('li',{},el('span',{class:'trace-index'},String(i+1).padStart(2,'0')),el('div',{},el('strong',{},s.name),text(s.detail)),badge('Complete','green'))))),resultView(r.result));status.replaceChildren(alert('Workflow completed locally.','success'));
+    out.replaceChildren(panel('Execution trace','Deterministic orchestration · no unrestricted model actions.',workflowGraph(r.steps)),resultView(r.result));status.replaceChildren(alert('Workflow completed locally.','success'));
   }),'button primary');
   return el('div',{class:'workspace'},panel('Tool workflow','A deterministic agent-pattern sandbox, not an autonomous LLM agent. Only built-in read-only tools are available.',field('Workflow',task),field('Task question',q),field('Corpus',scope),el('div',{class:'actions'},run),status),out);
 }
@@ -113,7 +116,7 @@ function security(){
     panel('Privacy-aware logging','Run the original Forge redaction utility. Use synthetic JSON only; free-form strings may still contain secrets.',field('Input metadata',json),redactButton,redacted),
     panel('Untrusted tool proposal','A deterministic allowlist demonstration for prompt-injection defense. This is not an LLM attack benchmark.',field('Proposed tool',proposal),gate,trace));
 }
-const pages={retrieval,neural:()=>neuralLab(inventory,resultView),documents,evaluation,agents,security};
+const pages={retrieval,neural:()=>neuralLab(inventory,resultView),documents,nexus:()=>nexusLab(resultView),evaluation,agents,security};
 async function refresh(){inventory=await api('inventory');connection.textContent='● Local only';connection.classList.add('online');}
 function route(focus=false){
   cancelNeural();

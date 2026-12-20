@@ -1,14 +1,14 @@
 # BYAPB Forge
 
-## New · Neural Intelligence Studio
+## New · Nexus Intelligence Studio
 
-**Forge v0.4.0** adds a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
+**Forge v0.5.0** adds a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
 
 ```sh
 python studio_server.py
 ```
 
-Open http://127.0.0.1:8765 on your machine. No install, API key, cloud service or deployment required for default use. [Studio guide and architecture](STUDIO.md). Optional local Ollama models are explicitly opt-in. Neural adds real streamed inference, learned semantic embeddings, bounded model-planned workflows and model evaluation. See [Neural setup, architecture and verification](NEURAL.md).
+Open http://127.0.0.1:8765 on your machine. No install, API key, cloud service or deployment required for default use. [Studio guide and architecture](STUDIO.md). Optional local Ollama models are explicitly opt-in. Neural adds real streamed inference, learned semantic embeddings, bounded model-planned workflows and model evaluation. See [Neural setup, architecture and verification](NEURAL.md). Nexus adds bounded local codebase and Markdown/PDF text intelligence, persistent learned vector indexes, multi-model benchmarking and interactive trace inspection. [Nexus guide](NEXUS.md).
 
 
 **Reusable engineering patterns · Local-first AI · Verifiable examples**

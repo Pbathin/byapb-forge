@@ -1,5 +1,6 @@
 // Neural Lab: streaming transport, ephemeral history, explicit model selection.
 import {el,text,button,badge,panel,field,select,input,textarea,metric,empty,alert,api,action,evidenceCard} from './studio-components.mjs';
+import {workflowGraph} from './workflow-graph.mjs';
 let turns=[];
 let active=null;
 export function cancelNeural(){if(active){active.abort();active=null;}}
@@ -81,7 +82,7 @@ export function neuralLab(inventory,resultView){
   const agentRun=button('Run model-planned workflow →',()=>action(agentRun,agentStatus,async()=>{
     if(!chat.value)throw Error('Select an installed chat model first.');
     const r=await api('neural-agent',{query:agentQ.value,scope:scope.value,chat:chat.value,embedding:embedding.value});
-    agentOut.replaceChildren(panel('Validated tool trace','Only approved read-only tools executed.',el('ol',{class:'trace'},r.steps.map((s,i)=>el('li',{},el('span',{class:'trace-index'},String(i+1)),el('div',{},el('strong',{},s.name),text(s.detail)),badge('Complete','green'))))),resultView(r.result));agentStatus.replaceChildren(alert('Bounded workflow completed.','success'));
+    agentOut.replaceChildren(panel('Validated tool trace','Only approved read-only tools executed.',workflowGraph(r.steps)),resultView(r.result));agentStatus.replaceChildren(alert('Bounded workflow completed.','success'));
   }),'button primary');
   stack.replaceChildren(empty('Choose a model, ask a question and watch actual local tokens arrive.'));
   return el('div',{class:'workspace neural-workspace'},panel('Local runtime','Explicitly select installed models. The extractive fallback requires no model.',connection,el('div',{class:'field-grid two'},field('Chat model',chat),field('Embedding model',embedding),field('Semantic threshold',threshold),field('Corpus',scope)),refresh),

@@ -1,6 +1,6 @@
 # Forge Neural · v0.4.0
 
-Neural adds a real **opt-in Ollama** model path to the dependency-free Studio. The
+Neural (now part of [Nexus v0.5.0](NEXUS.md)) adds a real **opt-in Ollama** model path to the dependency-free Studio. The
 offline mode remains extractive, not a language model. No weights, credentials,
 telemetry, or external model API is bundled.
 

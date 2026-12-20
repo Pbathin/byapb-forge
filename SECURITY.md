@@ -43,3 +43,6 @@ Studio is loopback-only, same-origin, local plaintext SQLite. Static paths are e
 
 ## Neural local inference
 Opt-in model inference uses loopback-only endpoints; disable Ollama cloud at daemon startup. Model plan allowlist is validated before any tool runs. Streamed drafts are provisional; citation membership alone does not guarantee correctness. See [Neural limitations](NEURAL.md).
+
+## Nexus source intelligence and cache
+Nexus only accepts explicitly staged browser-provided text/PDF bytes; paths are validated metadata, never opened on the server. Code is parsed, never executed. Secret filters are heuristic, not a guarantee. PDF extraction is an optional fixed worker with time and size limits; use trusted PDFs. Learned vectors and imported source are stored in local plaintext SQLite. Mutations clear persisted indexes; no secure erasure is promised. See [Nexus limits](NEXUS.md).

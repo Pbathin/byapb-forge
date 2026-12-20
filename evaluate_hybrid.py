@@ -1,6 +1,8 @@
 """Compare lexical and hybrid retrieval on a transparent synthetic smoke dataset."""
 from pathlib import Path
 import json
+import time
+import math
 from forge_rag import DEFAULT_CORPUS, LexicalIndex, load_corpus
 from forge_vectors import HybridIndex
 
@@ -8,11 +10,15 @@ def metrics(index, cases):
     relevant = [row for row in cases if row["expected"] is not None]
     unknown = [row for row in cases if row["expected"] is None]
     rows = []
+    timings=[]
     for row in cases:
+        started=time.perf_counter()
         hits = [m.passage.source_id for m in index.search(row["query"])]
+        elapsed=(time.perf_counter()-started)*1000
+        timings.append(elapsed)
         expected = row["expected"]
         rank = hits.index(expected) + 1 if expected in hits and expected is not None else None
-        rows.append({**row, "hits": hits, "rank": rank, "pass": rank == 1 if expected else not hits})
+        rows.append({**row, "hits": hits, "rank": rank, "pass": rank == 1 if expected else not hits,"elapsed_ms":round(elapsed,3)})
     return {
         "queries": len(rows),
         "answerable": len(relevant),
@@ -21,6 +27,8 @@ def metrics(index, cases):
         "hit_at_3": sum(r["rank"] is not None for r in rows),
         "mrr": round(sum(1 / r["rank"] for r in rows if r["rank"]) / len(relevant), 4),
         "abstained": sum(r["expected"] is None and not r["hits"] for r in rows),
+        "p50_ms":round(sorted(timings)[max(0,math.ceil(len(timings)*0.5)-1)],3),
+        "p95_ms":round(sorted(timings)[max(0,math.ceil(len(timings)*0.95)-1)],3),
         "rows": rows,
     }
 

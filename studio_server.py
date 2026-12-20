@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent
 STATIC = {"/":("studio.html","text/html; charset=utf-8"),
           "/studio.css":("studio.css","text/css; charset=utf-8"),
           "/studio-app.mjs":("studio-app.mjs","text/javascript; charset=utf-8"),
+          "/nexus-ui.mjs":("nexus-ui.mjs","text/javascript; charset=utf-8"),
+          "/workflow-graph.mjs":("workflow-graph.mjs","text/javascript; charset=utf-8"),
           "/neural-ui.mjs":("neural-ui.mjs","text/javascript; charset=utf-8"),
           "/studio-components.mjs":("studio-components.mjs","text/javascript; charset=utf-8"),
           "/forge-security.mjs":("forge-security.mjs","text/javascript; charset=utf-8")}
@@ -61,6 +63,8 @@ def make_server(port=8765, database=ROOT / ".forge-studio.sqlite", allow_ollama=
                 self.send_data(200, (ROOT / name).read_bytes(), kind)
             elif path == "/api/models":
                 self.data(200, studio.models())
+            elif path == "/api/nexus/status":
+                self.data(200, studio.nexus.summary())
             elif path == "/api/inventory":
                 self.data(200, studio.inventory())
             else:
@@ -74,7 +78,8 @@ def make_server(port=8765, database=ROOT / ".forge-studio.sqlite", allow_ollama=
                 self.data(415, {"error":"JSON required."}); return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= MAX_BODY:
+                max_body=720_000 if urlsplit(self.path).path=="/api/nexus/pdf" else MAX_BODY
+                if not 0 < length <= max_body:
                     self.data(413, {"error":"Request too large or empty."}); return
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict): raise ValueError("Expected a JSON object.")
@@ -94,7 +99,7 @@ def make_server(port=8765, database=ROOT / ".forge-studio.sqlite", allow_ollama=
                     except (BrokenPipeError,ConnectionResetError):
                         events.close()
                     return
-                endpoints = {"/api/retrieve":studio.retrieve, "/api/documents":studio.add,
+                endpoints = {"/api/nexus/import":studio.nexus_import,"/api/nexus/pdf":lambda p:studio.nexus_import(p,pdf=True),"/api/nexus/delete":studio.nexus_delete,"/api/nexus/inspect":lambda p:studio.nexus.inspect(p.get("collection")),"/api/nexus/clear-vectors":lambda _:studio.clear_vectors(),"/api/nexus/benchmark":studio.benchmark,"/api/retrieve":studio.retrieve, "/api/documents":studio.add,
                              "/api/delete":studio.delete, "/api/evaluate":lambda p:studio.evaluate(p.get("embedding",""),p.get("threshold",0.55)), "/api/agent":studio.agent, "/api/neural-agent":studio.neural_agent}
                 handler = endpoints.get(urlsplit(self.path).path)
                 if handler is None: self.data(404, {"error":"Not found."}); return

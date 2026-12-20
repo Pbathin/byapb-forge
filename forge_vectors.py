@@ -103,7 +103,7 @@ class HybridIndex:
     """BM25 + vector candidates, fused with RRF; similarity gates are heuristic."""
 
     def __init__(self, passages: Sequence[Passage], embed: Embedder = feature_embeddings,
-                 vector_min: float = 0.23):
+                 vector_min: float = 0.23, *, precomputed: Sequence[Vector] | None = None):
         self.passages = tuple(passages)
         self.lexical = LexicalIndex(self.passages)
         if not isinstance(vector_min, (float, int)) or not 0 < vector_min <= 1:
@@ -111,13 +111,16 @@ class HybridIndex:
         self.embed = embed
         self.vector_min = vector_min
         documents = [p.title + "\n" + p.text for p in self.passages]
-        vectors = []
-        for start in range(0, len(documents), 16):
-            batch = documents[start:start + 16]
-            result = embed(batch)
-            if len(result) != len(batch):
-                raise ValueError("Embedding count mismatch")
-            vectors.extend(result)
+        vectors = list(precomputed) if precomputed is not None else []
+        if precomputed is not None:
+            if len(vectors)!=len(documents):raise ValueError("Precomputed vector count mismatch")
+        else:
+            for start in range(0, len(documents), 16):
+                batch = documents[start:start + 16]
+                result = embed(batch)
+                if len(result) != len(batch):
+                    raise ValueError("Embedding count mismatch")
+                vectors.extend(result)
         dims = {len(v) for v in vectors}
         if len(dims) != 1 or not 1 <= next(iter(dims)) <= 4096:
             raise ValueError("Inconsistent vector dimensions")

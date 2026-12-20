@@ -1,0 +1,180 @@
+"""Source intelligence, persistent vectors, PDF and local API tests."""
+import base64
+import importlib.util
+import json
+import sqlite3
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError
+from nexus_engine import NexusStore,safe_path,safe_text,inspect_source,chunks,dependency_edges,extract_pdf
+from forge_vectors import feature_embeddings
+from studio_core import Studio
+from studio_server import make_server
+
+FILES=[{"path":"app/service.py","text":"from .policy import can_access\n\ndef get_record(actor, record):\n    if not can_access(actor, record):\n        raise PermissionError('tenant mismatch')\n    return record"},
+       {"path":"app/policy.py","text":"def can_access(actor, record):\n    return actor['tenant'] == record['tenant']"},
+       {"path":"README.md","text":"# Architecture\nThe service calls the policy.\n# Testing\nUse synthetic tenant identifiers."}]
+def pdf_bytes():
+    stream=b"BT /F1 14 Tf 72 720 Td (Cobalt penguin manual) Tj ET"
+    objects=[b"<< /Type /Catalog /Pages 2 0 R >>",b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+             b"<< /Length "+str(len(stream)).encode()+b" >>\nstream\n"+stream+b"\nendstream"]
+    out=b"%PDF-1.4\n";offsets=[0]
+    for i,obj in enumerate(objects,1):
+        offsets.append(len(out));out+=f"{i} 0 obj\n".encode()+obj+b"\nendobj\n"
+    xref=len(out);out+=b"xref\n0 6\n0000000000 65535 f \n"+b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets[1:])
+    return out+f"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
+class SourceTests(unittest.TestCase):
+    def test_safe_path_allowlist(self):
+        self.assertEqual(safe_path("app/utils.ts"),"app/utils.ts")
+        for path in ("../file.py","/root/file.py","C:/a.py","a\\b.py",".git/config.txt","a/node_modules/lib.js","a/.env.txt","keys/private.py","credentials.json","a.exe","a//b.py","a\x00.py"):
+            with self.subTest(path=path),self.assertRaises(ValueError):safe_path(path)
+    def test_text_limits_and_secrets(self):
+        for content in ("","x"*12001,"x"*801,"hello\x00world","api_key = 'synthetic_verylongsecret'","-----BEGIN PRIVATE KEY-----"):
+            with self.assertRaises(ValueError):safe_text(content)
+        self.assertEqual(safe_text(" a\r\nb ")," a\nb ")
+    def test_python_ast(self):
+        r=inspect_source("app/service.py",FILES[0]["text"])
+        self.assertEqual(r["parser"],"python-ast");self.assertEqual(r["imports"][0]["target"],".policy")
+        self.assertEqual(r["symbols"][0]["name"],"get_record");self.assertEqual(r["symbols"][0]["line"],3)
+    def test_no_code_execution(self):
+        r=inspect_source("x.py","raise RuntimeError('never executed')\ndef foo(): pass")
+        self.assertEqual(r["symbols"][0]["name"],"foo")
+    def test_python_parse_fallback(self):
+        self.assertEqual(inspect_source("broken.py","def missing(")["parser"],"python-text-fallback")
+    def test_js_heuristic(self):
+        s=inspect_source("src/main.ts",'import { run } from "./util";\nexport function main() { run(); }')
+        self.assertEqual(s["imports"][0]["target"],"./util");self.assertEqual(s["symbols"][0]["name"],"main")
+    def test_markdown_chunks(self):
+        row={"id":"nexus-"+'0'*32,"path":"README.md","text":FILES[2]["text"]}
+        p=chunks(row);self.assertEqual(len(p),2);self.assertEqual((p[1].start_line,p[1].end_line),(3,4))
+        self.assertIn("Testing",p[1].title)
+    def test_chunk_original_ranges(self):
+        row={"id":"nexus-"+'a'*32,"path":"app/service.py","text":FILES[0]["text"]}
+        lines=row["text"].splitlines()
+        for p in chunks(row):self.assertEqual(p.text,"\n".join(lines[p.start_line-1:p.end_line]))
+    def test_resolved_dependency(self):
+        edges,unknown=dependency_edges(FILES)
+        self.assertEqual(edges,[{"from":"app/service.py","to":"app/policy.py","line":1}]);self.assertEqual(unknown,[])
+    def test_js_resolve_and_unresolved(self):
+        rows=[{"path":"src/main.ts","text":'import a from "./util";\nimport b from "external";'},{"path":"src/util.ts","text":"export const a=1;"}]
+        edges,unknown=dependency_edges(rows)
+        self.assertEqual(edges[0]["to"],"src/util.ts");self.assertEqual(unknown[0]["target"],"external")
+    def test_bad_pdf(self):
+        for bad in ("not base64!",base64.b64encode(b"not a pdf").decode()):
+            with self.assertRaises(ValueError):extract_pdf(bad)
+    @unittest.skipUnless(importlib.util.find_spec("pypdf"),"optional pypdf missing")
+    def test_pdf_text(self):
+        value=extract_pdf(base64.b64encode(pdf_bytes()).decode())
+        self.assertIn("# Page 1",value);self.assertIn("Cobalt penguin manual",value)
+
+class NexusPersistence(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.path=Path(self.tmp.name)/"nexus.sqlite";self.s=Studio(self.path)
+    def tearDown(self):self.tmp.cleanup()
+    def import_sample(self,collection="sample"):
+        return self.s.nexus_import({"collection":collection,"files":FILES})
+    def test_batch_retrieval(self):
+        self.assertEqual(self.import_sample()["imported"],3)
+        r=self.s.retrieve({"query":"can_access tenant record","scope":"nexus:sample"})
+        self.assertTrue(r["selected"]);self.assertIn("policy.py",r["selected"][0]["title"])
+    def test_atomic_bad_file(self):
+        with self.assertRaises(ValueError):self.s.nexus_import({"collection":"sample","files":[FILES[0],{"path":"../secrets.txt","text":"bad"}]})
+        self.assertEqual(self.s.nexus.rows(),[])
+    def test_duplicate_paths(self):
+        with self.assertRaises(ValueError):self.s.nexus_import({"collection":"sample","files":[FILES[0],FILES[0]]})
+    def test_collections_isolated(self):
+        self.import_sample();self.s.nexus_import({"collection":"other","files":[{"path":"notes.md","text":"Purple dragon manual"}]})
+        self.assertEqual(self.s.retrieve({"query":"Purple dragon","scope":"nexus:sample"})["mode"],"abstain")
+        self.assertTrue(self.s.retrieve({"query":"Purple dragon","scope":"nexus:other"})["selected"])
+    def test_replacement_stable_id(self):
+        r=self.import_sample();old=r["files"][0]["id"]
+        newer=self.s.nexus_import({"collection":"sample","files":[{"path":FILES[0]["path"],"text":"def replacement(): pass"}]})
+        self.assertEqual(newer["files"][0]["id"],old)
+        self.assertEqual(len(self.s.nexus.rows()),3)
+        self.assertIn("replacement",next(f for f in self.s.nexus.inspect("sample")["files"] if f["id"]==old)["chunks"][0]["text"])
+    def test_summary_and_restart(self):
+        self.import_sample();again=Studio(self.path)
+        summary=again.nexus.summary()
+        self.assertEqual(summary["collections"],["sample"]);self.assertEqual(len(summary["files"]),3)
+        self.assertEqual(len(again.nexus.inspect("sample")["edges"]),1)
+    def test_delete_source(self):
+        r=self.import_sample()
+        self.s.nexus_delete({"id":r["files"][0]["id"]})
+        self.assertEqual(len(self.s.nexus.rows()),2)
+        self.assertEqual(self.s.nexus.inspect("sample")["edges"],[])
+    def test_cache_reuse_after_restart(self):
+        self.s.allow_ollama=True
+        with patch("studio_core.require_model",return_value={"name":"test","digest":"abc"}),patch("studio_core.ollama_embeddings",return_value=feature_embeddings):
+            a=self.s.semantic_index(self.s.builtin,"test",.55)
+            self.assertEqual(a.storage,"built");self.assertEqual(len(self.s.nexus.summary()["indexes"]),1)
+        calls=[]
+        def embed(texts):calls.append(texts);return feature_embeddings(texts)
+        again=Studio(self.path,True)
+        with patch("studio_core.require_model",return_value={"name":"test","digest":"abc"}),patch("studio_core.ollama_embeddings",return_value=embed):
+            b=again.semantic_index(again.builtin,"test",.55)
+            self.assertEqual(b.storage,"persistent reuse");self.assertEqual(calls,[])
+            b.search("retry transient errors");self.assertEqual(len(calls),1)
+    def test_threshold_does_not_reembed_corpus(self):
+        store=self.s.nexus;store.put_vectors("model","digest","corpus",[(1.0,0.0)],store.epoch())
+        self.assertEqual(store.get_vectors("model","digest","corpus",1),[(1.0,0.0)])
+        self.assertIsNone(store.get_vectors("model","different","corpus",1))
+    def test_cache_corruption_removed(self):
+        store=self.s.nexus;store.put_vectors("m","d","c",[(1.,0.)],store.epoch())
+        with store.connect() as db:db.execute("UPDATE vector_indexes SET vectors=?",(b"bad",))
+        self.assertIsNone(store.get_vectors("m","d","c",1));self.assertEqual(store.summary()["indexes"],[])
+    def test_invalidate_mutations(self):
+        store=self.s.nexus;epoch=store.epoch();store.put_vectors("m","d","c",[(1.,0.)],epoch)
+        self.import_sample();self.assertEqual(store.summary()["indexes"],[])
+        self.assertFalse(store.put_vectors("m","d","c",[(1.,0.)],epoch))
+    def test_clear_retains_sources(self):
+        self.import_sample();store=self.s.nexus;store.put_vectors("m","d","c",[(1.,0.)],store.epoch())
+        self.s.clear_vectors();self.assertEqual(len(store.rows()),3);self.assertEqual(store.summary()["indexes"],[])
+    def test_cache_size_bounded(self):
+        store=self.s.nexus
+        for i in range(8):store.put_vectors("m","d",str(i),[(1.,0.)],store.epoch())
+        self.assertEqual(len(store.summary()["indexes"]),6)
+    def test_benchmark_baselines(self):
+        r=self.s.benchmark({})
+        self.assertEqual([x["top1"] for x in r["reports"]],[32,33])
+        self.assertTrue(all(x["p95_ms"]>=x["p50_ms"]>=0 for x in r["reports"]))
+    def test_benchmark_refuses_duplicate_or_disabled_model(self):
+        for p in ({"models":["x","x"]},{"models":["x"]},{"models":["x","y","z"]},{"threshold":True}):
+            with self.assertRaises(ValueError):self.s.benchmark(p)
+    @unittest.skipUnless(importlib.util.find_spec("pypdf"),"optional pypdf missing")
+    def test_pdf_import_and_retrieval(self):
+        self.s.nexus_import({"collection":"manual","files":[{"path":"manual.pdf","pdf":base64.b64encode(pdf_bytes()).decode()}]},pdf=True)
+        r=self.s.retrieve({"query":"Cobalt penguin manual","scope":"nexus:manual"})
+        self.assertIn("Page 1",r["selected"][0]["title"])
+
+class NexusHTTP(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.server=make_server(0,Path(self.tmp.name)/"local.sqlite")
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
+        self.base=f"http://127.0.0.1:{self.server.server_address[1]}"
+    def tearDown(self):self.server.shutdown();self.server.server_close();self.thread.join();self.tmp.cleanup()
+    def post(self,path,payload,origin=None):
+        request=Request(self.base+path,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json","Origin":origin or self.base})
+        return json.load(urlopen(request))
+    def test_import_inspect_and_delete(self):
+        r=self.post("/api/nexus/import",{"collection":"sample","files":FILES})
+        status=json.load(urlopen(self.base+"/api/nexus/status"));self.assertEqual(len(status["files"]),3)
+        self.assertEqual(len(self.post("/api/nexus/inspect",{"collection":"sample"})["edges"]),1)
+        self.assertTrue(self.post("/api/nexus/delete",{"id":r["files"][0]["id"]})["deleted"])
+    def test_cross_origin(self):
+        with self.assertRaises(HTTPError) as cm:self.post("/api/nexus/import",{"collection":"sample","files":FILES},"https://evil.test")
+        self.assertEqual(cm.exception.code,403)
+    def test_path_policy_http(self):
+        with self.assertRaises(HTTPError) as cm:self.post("/api/nexus/import",{"collection":"sample","files":[{"path":"../../x.py","text":"test"}]})
+        self.assertEqual(cm.exception.code,400)
+    def test_static_allowlist(self):
+        with self.assertRaises(HTTPError) as cm:urlopen(self.base+"/nexus_engine.py")
+        self.assertEqual(cm.exception.code,404)
+
+if __name__=="__main__":unittest.main()

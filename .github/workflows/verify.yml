@@ -29,18 +29,44 @@ jobs:
       - name: Strict TypeScript check
         run: npm exec --yes --package=typescript@5.9.3 -- tsc -p tsconfig.json
       - name: Python tests
-        run: python -m unittest -v test_forge_rag.py test_forge_vectors.py test_studio.py
+        run: python -m unittest -v test_forge_rag.py test_forge_vectors.py test_studio.py test_neural.py
       - name: Retrieval evaluations
         run: |
           python evaluate_rag.py
           python evaluate_hybrid.py
-      - name: Studio JavaScript syntax
+      - name: Studio and Neural JavaScript syntax
         run: |
           node --check studio-app.mjs
           node --check studio-components.mjs
+          node --check neural-ui.mjs
       - name: Install browser test dependencies
         run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps chromium
       - name: Studio browser integration and responsive checks
         run: python test_studio_browser.py
+  live-neural:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[neural-smoke]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Start disposable local-only Ollama CPU runtime
+        run: |
+          docker run -d --rm --name forge-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 ollama/ollama:0.40.23
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/tags && exit 0; sleep 2; done
+          exit 1
+      - name: Pull public CPU-friendly smoke-test models
+        run: |
+          docker exec forge-ollama ollama pull all-minilm:v2
+          docker exec forge-ollama ollama pull qwen2.5:0.5b-instruct-q4_K_M
+      - name: Actual semantic embedding, chat stream and agent smoke
+        run: python test_neural_live.py
+      - name: Stop disposable model runtime
+        if: always()
+        run: docker rm -f forge-ollama || true

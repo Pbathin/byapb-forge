@@ -22,3 +22,18 @@ authentication implementation, security certification or guarantee.
 For a suspected vulnerability, please contact the maintainer privately through
 the professional contact link on https://byapb.com. Do not put secrets,
 sensitive datasets or working exploit payloads in a public report.
+
+## Forge II additions
+
+- Hashed feature vectors are non-semantic, deterministic and local. Optional learned
+  embeddings require a verified installed offline model; the client does not
+  attest the daemon or model. Similarity is not confidence.
+- The Fetch/Express structural adapters require trusted authentication, validated
+  roles and tenant-scoped data access. The adapter does not validate tokens or
+  implement framework-specific request identity.
+- SQLite durable idempotency demonstrates a single database transaction and
+  rejects asynchronous callbacks. It is not a distributed or exactly-once
+  external-effects solution; never perform remote calls inside the transaction.
+  Plan retention and access controls; the demonstration does not delete keys.
+- CI is verification only, with read-only repository token permissions, short
+  timeouts and standard public runners. No deployment, secrets or publishing.

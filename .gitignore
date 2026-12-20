@@ -7,3 +7,9 @@ node_modules/
 !.env.example
 coverage/
 .DS_Store
+
+# Local durable example data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal

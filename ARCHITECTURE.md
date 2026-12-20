@@ -53,7 +53,7 @@ AbortSignal and honor it in the operation. A timeout does **not** establish
 whether a write occurred; retries are unsafe unless the operation is genuinely
 idempotent or backed by suitable durable idempotency records.
 
-The in-memory reference store coalesces concurrent work for one process and
+The v1 in-memory reference store coalesces concurrent work for one process and
 retains successful results until TTL. Use the same canonical request bytes for
 a repeated request. Authentication/authorization comes before replay. It does
 not offer distributed exactly-once behavior, durable storage, cross-process
@@ -89,9 +89,7 @@ Citation membership validation does not prove an answer is entailed; review
 the actual excerpts. The score threshold is heuristic and must be evaluated
 against representative data before changing it.
 
-**Future extensions (not implemented):** local embedding adapter, hybrid index,
-reranking, persistent document ACLs, tenant-separated data, golden-set evaluation,
-tracing, abuse limits and prompt-injection evaluations.
+**Forge II extension:** see [FORGE-II.md](FORGE-II.md) for hashed vectors, local model embeddings, reciprocal rank fusion, a 50-question smoke evaluation, typed route adapters and durable same-database idempotency. Reranking, persistent document ACLs, multi-tenant document indexing, tracing, abuse limits and real-data evaluations are not implemented.
 
 ## 4. Observability and privacy
 

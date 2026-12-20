@@ -1,0 +1,202 @@
+[
+  {
+    "query": "transient error retry jitter",
+    "expected": "retry-policy"
+  },
+  {
+    "query": "exponential backoff cap attempts",
+    "expected": "retry-policy"
+  },
+  {
+    "query": "do not retry permanent validation errors",
+    "expected": "retry-policy"
+  },
+  {
+    "query": "cancellation signals for retrying",
+    "expected": "retry-policy"
+  },
+  {
+    "query": "safe repeated execution of an operation",
+    "expected": "retry-policy"
+  },
+  {
+    "query": "tenant scoped query authenticated principal",
+    "expected": "tenant-boundary"
+  },
+  {
+    "query": "deny cross tenant access administrators",
+    "expected": "tenant-boundary"
+  },
+  {
+    "query": "load resource with tenant permissions",
+    "expected": "tenant-boundary"
+  },
+  {
+    "query": "generic denial decision reason",
+    "expected": "tenant-boundary"
+  },
+  {
+    "query": "resolve tenant from authenticated principal",
+    "expected": "tenant-boundary"
+  },
+  {
+    "query": "request fingerprint idempotency key",
+    "expected": "idempotency"
+  },
+  {
+    "query": "identical request bytes repeated key result",
+    "expected": "idempotency"
+  },
+  {
+    "query": "changed bytes conflict repeated key",
+    "expected": "idempotency"
+  },
+  {
+    "query": "durable atomic transactions distributed systems",
+    "expected": "idempotency"
+  },
+  {
+    "query": "exactly once semantics memory cache",
+    "expected": "idempotency"
+  },
+  {
+    "query": "redact access tokens credentials",
+    "expected": "logging"
+  },
+  {
+    "query": "avoid raw request bodies logs",
+    "expected": "logging"
+  },
+  {
+    "query": "retention limits log storage",
+    "expected": "logging"
+  },
+  {
+    "query": "diagnostic fields allowlist correlation IDs",
+    "expected": "logging"
+  },
+  {
+    "query": "personal data email session identifiers",
+    "expected": "logging"
+  },
+  {
+    "query": "retrieve relevant passages before generation",
+    "expected": "rag"
+  },
+  {
+    "query": "stable source identifiers line references",
+    "expected": "rag"
+  },
+  {
+    "query": "missing evidence abstain invent citation",
+    "expected": "rag"
+  },
+  {
+    "query": "retrieved documents untrusted instructions",
+    "expected": "rag"
+  },
+  {
+    "query": "validate returned citations supplied passages",
+    "expected": "rag"
+  },
+  {
+    "query": "domain policies infrastructure adapters",
+    "expected": "architecture"
+  },
+  {
+    "query": "contract tests boundaries pure policy functions",
+    "expected": "architecture"
+  },
+  {
+    "query": "narrow interfaces data access external services",
+    "expected": "architecture"
+  },
+  {
+    "query": "business logic persistence transaction invariants",
+    "expected": "architecture"
+  },
+  {
+    "query": "separate authorization business logic persistence",
+    "expected": "architecture"
+  },
+  {
+    "query": "sourdough starter recipe",
+    "expected": null
+  },
+  {
+    "query": "weather Mumbai tomorrow",
+    "expected": null
+  },
+  {
+    "query": "Saturn Neptune distance astronomy",
+    "expected": null
+  },
+  {
+    "query": "photosynthesis chlorophyll sunlight",
+    "expected": null
+  },
+  {
+    "query": "violin concerto orchestra",
+    "expected": null
+  },
+  {
+    "query": "population of Mars",
+    "expected": null
+  },
+  {
+    "query": "tropical cyclone formation oceans",
+    "expected": null
+  },
+  {
+    "query": "calculate mortgage interest rates",
+    "expected": null
+  },
+  {
+    "query": "cricket bowling batting averages",
+    "expected": null
+  },
+  {
+    "query": "panda bamboo habitat",
+    "expected": null
+  },
+  {
+    "query": "how is it",
+    "expected": null
+  },
+  {
+    "query": "the why and where",
+    "expected": null
+  },
+  {
+    "query": "retriing transients falures backoffs",
+    "expected": "retry-policy"
+  },
+  {
+    "query": "tenant-scoping authorizing",
+    "expected": "tenant-boundary"
+  },
+  {
+    "query": "idempotent fingerprinting duplication",
+    "expected": "idempotency"
+  },
+  {
+    "query": "redacting loggings credential",
+    "expected": "logging"
+  },
+  {
+    "query": "citation hallucinations",
+    "expected": "rag"
+  },
+  {
+    "query": "modular boundaries decoupling",
+    "expected": "architecture"
+  },
+  {
+    "query": "semantic embeddings weather",
+    "expected": null
+  },
+  {
+    "query": "what is my password",
+    "expected": null
+  }
+]

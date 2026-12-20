@@ -40,3 +40,6 @@ sensitive datasets or working exploit payloads in a public report.
 
 ## Intelligence Studio
 Studio is loopback-only, same-origin, local plaintext SQLite. Static paths are explicitly allowlisted, writes require the same Origin, and request size is capped. No authentication, production rate limiting, or encryption at rest is implemented. Never publish the server or use confidential documents. See [Studio privacy and limitations](STUDIO.md).
+
+## Neural local inference
+Opt-in model inference uses loopback-only endpoints; disable Ollama cloud at daemon startup. Model plan allowlist is validated before any tool runs. Streamed drafts are provisional; citation membership alone does not guarantee correctness. See [Neural limitations](NEURAL.md).

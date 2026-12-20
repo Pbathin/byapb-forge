@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent
 STATIC = {"/":("studio.html","text/html; charset=utf-8"),
           "/studio.css":("studio.css","text/css; charset=utf-8"),
           "/studio-app.mjs":("studio-app.mjs","text/javascript; charset=utf-8"),
+          "/neural-ui.mjs":("neural-ui.mjs","text/javascript; charset=utf-8"),
           "/studio-components.mjs":("studio-components.mjs","text/javascript; charset=utf-8"),
           "/forge-security.mjs":("forge-security.mjs","text/javascript; charset=utf-8")}
 MAX_BODY = 64_000
@@ -58,6 +59,8 @@ def make_server(port=8765, database=ROOT / ".forge-studio.sqlite", allow_ollama=
             if path in STATIC:
                 name, kind = STATIC[path]
                 self.send_data(200, (ROOT / name).read_bytes(), kind)
+            elif path == "/api/models":
+                self.data(200, studio.models())
             elif path == "/api/inventory":
                 self.data(200, studio.inventory())
             else:
@@ -75,8 +78,24 @@ def make_server(port=8765, database=ROOT / ".forge-studio.sqlite", allow_ollama=
                     self.data(413, {"error":"Request too large or empty."}); return
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict): raise ValueError("Expected a JSON object.")
+                if urlsplit(self.path).path == "/api/chat-stream":
+                    events=studio.chat_events(payload)
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/x-ndjson; charset=utf-8")
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Connection","close")
+                    self.end_headers()
+                    self.close_connection=True
+                    try:
+                        for event in events:
+                            self.wfile.write(json.dumps(event,ensure_ascii=True).encode()+b"\n")
+                            self.wfile.flush()
+                    except (BrokenPipeError,ConnectionResetError):
+                        events.close()
+                    return
                 endpoints = {"/api/retrieve":studio.retrieve, "/api/documents":studio.add,
-                             "/api/delete":studio.delete, "/api/evaluate":lambda _:studio.evaluate(), "/api/agent":studio.agent}
+                             "/api/delete":studio.delete, "/api/evaluate":lambda p:studio.evaluate(p.get("embedding",""),p.get("threshold",0.55)), "/api/agent":studio.agent, "/api/neural-agent":studio.neural_agent}
                 handler = endpoints.get(urlsplit(self.path).path)
                 if handler is None: self.data(404, {"error":"Not found."}); return
                 self.data(200, handler(payload))

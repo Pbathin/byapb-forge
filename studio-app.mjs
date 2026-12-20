@@ -1,8 +1,10 @@
 import {el,text,button,badge,panel,field,select,input,textarea,metric,empty,alert,evidenceCard,table,api,action} from './studio-components.mjs';
+import {neuralLab,cancelNeural} from './neural-ui.mjs';
 import {authorize,redact} from './forge-security.mjs';
 
 const nav=[
  ['retrieval','Retrieval','⟐','RAG Playground','Inspect the evidence behind every answer.'],
+ ['neural','Neural','✳','Neural Lab','Stream local model responses and execute controlled AI workflows.'],
  ['documents','Documents','▤','Document Library','Build your own bounded, local knowledge base.'],
  ['evaluation','Evaluation','▥','Evaluation Lab','Measure retrieval quality against transparent ground truth.'],
  ['agents','Workflows','⌘','Agent Lab','Trace bounded tool workflows, one step at a time.'],
@@ -13,7 +15,7 @@ const app=document.querySelector('#app');
 const main=el('main',{id:'main',tabindex:'-1'});
 const navEl=el('nav',{'aria-label':'Studio modules',class:'nav'});
 const connection=el('span',{class:'connection'},'Connecting…');
-const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.3.0')));
+const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.4.0')));
 const rail=el('aside',{class:'rail'},el('div',{class:'rail-top'},el('span',{class:'eyebrow'},'WORKSPACE'),navEl),el('div',{class:'rail-bottom'},el('span',{class:'local-orbit','aria-hidden':'true'},'◉'),el('strong',{},'Local environment'),text('No cloud services. Your data stays on this machine.'),el('a',{href:'https://github.com/Pbathin/byapb-forge',target:'_blank',rel:'noopener noreferrer',class:'repo-link'},'Source repository ↗')));
 app.append(header,el('div',{class:'shell'},rail,main));
 const scopeSelect=()=>select([['all','Sample + local'],['sample','Sample corpus'],['local','Local documents only']],'all');
@@ -71,18 +73,20 @@ function documents(){
    panel('Sample reference corpus','Six synthetic engineering reference documents; included by default.',(inventory?.samples||[]).map((d,i)=>evidenceCard({...d,id:d.citation},i))));
 }
 function evaluation(){
+  const semantic=input({placeholder:'Installed embedding model (optional)',maxlength:120,disabled:!inventory?.ollama});
   const status=el('div',{class:'status','aria-live':'polite'}), out=el('div',{class:'result-stack'},empty('Run the 50-question synthetic evaluation to see comparative metrics and individual misses.'));
   const run=button('Run evaluation →',()=>action(run,status,async()=>{
-    const d=await api('evaluate',{}), a=d.bm25,b=d.hybrid;
+    const d=await api('evaluate',{embedding:semantic.value.trim()}), a=d.bm25,b=d.hybrid;
     function bar(label,value,total){return el('div',{class:'measure'},el('div',{},el('strong',{},label),el('span',{},value+'/'+total)),el('progress',{value,max:total},value+'/'+total));}
     const summary=panel('Comparison','Synthetic retrieval performance · '+d.elapsed_ms+' ms total',el('div',{class:'metrics metrics-three'},metric('Queries',b.queries),metric('Hybrid top-1',Math.round(b.top1/b.answerable*1000)/10+'%'),metric('Unknowns abstained',b.abstained+'/'+b.unanswerable)),
       el('div',{class:'compare'},el('div',{},el('h3',{},'BM25'),bar('Top-1',a.top1,a.answerable),bar('Hit@3',a.hit_at_3,a.answerable),bar('Abstention',a.abstained,a.unanswerable),text('MRR '+a.mrr)),el('div',{},el('h3',{},'Hybrid'),bar('Top-1',b.top1,b.answerable),bar('Hit@3',b.hit_at_3,b.answerable),bar('Abstention',b.abstained,b.unanswerable),text('MRR '+b.mrr))));
     const filter=select([['all','All questions'],['miss','Hybrid misses only']],'all'),rows=el('div',{});
     function draw(){rows.replaceChildren(table(['Question','Expected source','BM25 rank','Hybrid rank','Hybrid result'],b.rows.map((r,i)=>({r,a:a.rows[i]})).filter(({r})=>filter.value==='all'||!r.pass).map(({r,a})=>[r.query,r.expected??'None',a.rank??'—',r.rank??'—',badge(r.pass?'Pass':'Miss',r.pass?'green':'red')])));}
     filter.addEventListener('change',draw);draw();
-    out.replaceChildren(summary,panel('Case-by-case report','A miss is retained, not hidden. Results are not a real-world accuracy guarantee.',field('Filter cases',filter),rows));status.replaceChildren(alert('Evaluation completed.','success'));
+    const semanticReport=d.semantic_hybrid?panel('Learned semantic hybrid','Same synthetic cases using the selected local embedding model. A higher score is not assumed.',el('div',{class:'metrics metrics-three'},metric('Top-1',d.semantic_hybrid.top1+'/'+b.answerable),metric('Hit@3',d.semantic_hybrid.hit_at_3+'/'+b.answerable),metric('Unknown false positives',d.semantic_hybrid.false_positive_unknown)),table(['Question','Expected','Semantic rank','Result'],d.semantic_hybrid.rows.map(r=>[r.query,r.expected??'None',r.rank??'—',badge(r.pass?'Pass':'Miss',r.pass?'green':'red')]))):null;
+    out.replaceChildren(summary,...(semanticReport?[semanticReport]:[]),panel('Case-by-case report' ,'A miss is retained, not hidden. Results are not a real-world accuracy guarantee.',field('Filter cases',filter),rows));status.replaceChildren(alert('Evaluation completed.','success'));
   }),'button primary');
-  return el('div',{class:'workspace'},panel('Retrieval benchmarking','Run the original transparent 50-case fixture against BM25 and hybrid retrieval. Your imported documents are excluded.',el('div',{class:'actions'},run,badge('Synthetic dataset')),status),out);
+  return el('div',{class:'workspace'},panel('Retrieval benchmarking','Run the original transparent 50-case fixture against BM25 and hybrid retrieval. Your imported documents are excluded.',field('Semantic embedding model (optional)',semantic,'Installed local embedding model; leave blank for the offline baseline. Model evaluation may take time.'),el('div',{class:'actions'},run,badge('Synthetic dataset')),status),out);
 }
 function agents(){
   const task=select([['research','Research with evidence'],['compare','Compare retrievers'],['audit','Audit tool boundaries']],'research');
@@ -109,9 +113,10 @@ function security(){
     panel('Privacy-aware logging','Run the original Forge redaction utility. Use synthetic JSON only; free-form strings may still contain secrets.',field('Input metadata',json),redactButton,redacted),
     panel('Untrusted tool proposal','A deterministic allowlist demonstration for prompt-injection defense. This is not an LLM attack benchmark.',field('Proposed tool',proposal),gate,trace));
 }
-const pages={retrieval,documents,evaluation,agents,security};
+const pages={retrieval,neural:()=>neuralLab(inventory,resultView),documents,evaluation,agents,security};
 async function refresh(){inventory=await api('inventory');connection.textContent='● Local only';connection.classList.add('online');}
 function route(focus=false){
+  cancelNeural();
   const key=location.hash.slice(1),item=nav.find(n=>n[0]===key)||nav[0];
   navEl.replaceChildren(...nav.map(n=>el('a',{href:'#'+n[0],class:'nav-link '+(n===item?'active':''),'aria-current':n===item?'page':null},el('span',{class:'nav-icon','aria-hidden':'true'},n[2]),el('span',{},n[1]))));
   main.replaceChildren(hero(item),pages[item[0]](),el('footer',{class:'footer'},'byapb. / LOCAL-FIRST ENGINEERING',el('span',{},'Synthetic examples · No telemetry')));

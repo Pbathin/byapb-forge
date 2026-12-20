@@ -29,8 +29,18 @@ jobs:
       - name: Strict TypeScript check
         run: npm exec --yes --package=typescript@5.9.3 -- tsc -p tsconfig.json
       - name: Python tests
-        run: python -m unittest -v test_forge_rag.py test_forge_vectors.py
+        run: python -m unittest -v test_forge_rag.py test_forge_vectors.py test_studio.py
       - name: Retrieval evaluations
         run: |
           python evaluate_rag.py
           python evaluate_hybrid.py
+      - name: Studio JavaScript syntax
+        run: |
+          node --check studio-app.mjs
+          node --check studio-components.mjs
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Studio browser integration and responsive checks
+        run: python test_studio_browser.py

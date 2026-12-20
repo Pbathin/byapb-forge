@@ -30,3 +30,10 @@ main{min-width:0;width:100%;max-width:1520px;margin:0 auto;padding:32px clamp(20
 @media(max-width:690px){.field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.neural-workspace .field-grid.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.nexus-workspace .field-grid.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:360px){.field-grid,.field-grid.two{grid-template-columns:minmax(0,1fr)}}
+/* WebKit can retain a horizontally oversized root scrolling area following
+   a viewport resize. Bound the root and shell without clipping panels or
+   their internally scrollable tables. */
+html,body{width:100%;max-width:100%;min-width:0}
+html{overflow-x:hidden}
+body{overflow-x:clip}
+.shell,main,.topbar,.rail{min-width:0;max-width:100%}

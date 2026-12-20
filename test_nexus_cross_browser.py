@@ -2,7 +2,7 @@
 import tempfile
 import threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright,expect
+from playwright.sync_api import sync_playwright,expect,TimeoutError as PlaywrightTimeoutError
 from studio_server import make_server
 
 def main():
@@ -36,14 +36,37 @@ def main():
                     for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
                         page.goto(base+"#"+route)
                         expect(page.get_by_role("heading",name=heading,exact=True)).to_be_visible()
+                        # Wait for the hashchange and WebKit's viewport resize layout to settle.
+                        # Fail if any visible, non-scrolling content is physically clipped;
+                        # do not accept a merely hidden page scrollbar as a layout pass.
+                        settled=True
+                        try:
+                            page.wait_for_function("""() => {
+                            const w=innerWidth;
+                            return document.documentElement.scrollWidth<=w &&
+                                [...document.querySelectorAll('main,.topbar,.rail,.shell,main *, .topbar *, .rail *')].every(e=>{
+                                    if(e.closest('.table-wrap,.source-list,.hero-art')) return true;
+                                    const r=e.getBoundingClientRect();
+                                    return !r.width || (r.left>=-1 && r.right<=w+1);
+                                });
+                            }""",timeout=4000)
+                        except PlaywrightTimeoutError:
+                            settled=False
                         layout=page.evaluate("""() => ({width:innerWidth, scroll:document.documentElement.scrollWidth,
-                           overflowing:[...document.querySelectorAll('main *, .rail *, .topbar *')].filter(e=>{
-                              const r=e.getBoundingClientRect(); return r.width && r.right>innerWidth+1 && !e.closest('.table-wrap');
-                           }).slice(0,15).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])})""")
-                        assert layout["scroll"] <= layout["width"],(engine,w,route,layout)
+                            body:document.body.scrollWidth, scrollX, viewport:visualViewport?.width,
+                            overflowing:[...document.querySelectorAll('*')].filter(e=>{
+                              const r=e.getBoundingClientRect(); return r.width && (r.right+scrollX>innerWidth+1 || r.left+scrollX< -1) && !e.closest('.table-wrap,.source-list,.hero-art');
+                            }).slice(0,15).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])})""")
+                        assert settled and layout["scroll"] <= layout["width"],(engine,w,route,layout)
+                    # Verify a fresh narrow viewport independently of resize history.
+                    fresh=browser.new_page(viewport={"width":w,"height":h})
+                    fresh.goto(base+"#retrieval")
+                    expect(fresh.get_by_role("heading",name="RAG Playground")).to_be_visible()
+                    assert fresh.evaluate("document.documentElement.scrollWidth <= innerWidth"),(engine,w,"fresh retrieval")
+                    fresh.close()
                 assert not failures,failures
                 browser.close()
-                print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 21 responsive page checks passed",flush=True)
+                print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 24 responsive page checks passed",flush=True)
         finally:
             server.shutdown();server.server_close();worker.join()
 if __name__=="__main__":main()

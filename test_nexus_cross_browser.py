@@ -36,7 +36,11 @@ def main():
                     for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
                         page.goto(base+"#"+route)
                         expect(page.get_by_role("heading",name=heading,exact=True)).to_be_visible()
-                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(engine,w,route)
+                        layout=page.evaluate("""() => ({width:innerWidth, scroll:document.documentElement.scrollWidth,
+                           overflowing:[...document.querySelectorAll('main *, .rail *, .topbar *')].filter(e=>{
+                              const r=e.getBoundingClientRect(); return r.width && r.right>innerWidth+1 && !e.closest('.table-wrap');
+                           }).slice(0,15).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])})""")
+                        assert layout["scroll"] <= layout["width"],(engine,w,route,layout)
                 assert not failures,failures
                 browser.close()
                 print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 21 responsive page checks passed",flush=True)

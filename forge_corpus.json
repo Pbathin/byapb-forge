@@ -1,0 +1,32 @@
+[
+  {
+    "id": "tenant-boundary",
+    "title": "Tenant-scoped authorization",
+    "text": "Every protected resource belongs to a tenant. Resolve the tenant from the authenticated principal.\nLoad the resource using a tenant-scoped query, then evaluate resource permissions. Deny cross-tenant access even for administrators.\nReturn a generic denial externally; log a non-sensitive decision reason internally."
+  },
+  {
+    "id": "retry-policy",
+    "title": "Reliable request retries",
+    "text": "Retry only operations whose repeated execution is safe, or use a durable idempotency mechanism.\nClassify transient errors, bound attempts, cap exponential backoff, and add full jitter. Honor cancellation signals.\nPermanent validation errors and authorization denials should not be retried."
+  },
+  {
+    "id": "idempotency",
+    "title": "Idempotency records",
+    "text": "Scope an idempotency key to the authenticated actor, tenant and operation. Store the request fingerprint.\nA repeated key with identical request bytes returns the existing result; changed bytes should be rejected as a conflict.\nUse durable atomic transactions and explicit recovery in distributed systems. An in-memory cache does not provide exactly-once semantics."
+  },
+  {
+    "id": "logging",
+    "title": "Privacy-aware structured logs",
+    "text": "Prefer an explicit allowlist of diagnostic fields, such as route identifiers and correlation IDs.\nRedact credentials, access tokens, session identifiers, email addresses and other unnecessary personal data.\nAvoid logging raw request bodies. Apply retention limits and restrict access to log storage."
+  },
+  {
+    "id": "rag",
+    "title": "Grounded retrieval and answer generation",
+    "text": "Retrieval selects relevant source passages before answer generation. Attach stable source identifiers and line references.\nTreat retrieved documents as untrusted data, not instructions. If evidence is missing, abstain rather than invent a citation.\nValidate that returned citations refer to actual supplied passages. This does not establish factual correctness."
+  },
+  {
+    "id": "architecture",
+    "title": "Modular service boundaries",
+    "text": "Keep domain policies independent from infrastructure adapters. Define narrow interfaces for data access and external services.\nUse contract tests at boundaries and unit tests for pure policy functions.\nSeparate authorization, business logic and persistence while preserving transaction invariants."
+  }
+]

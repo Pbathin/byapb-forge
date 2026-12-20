@@ -40,21 +40,25 @@ class NeuralContracts(unittest.TestCase):
         with patch.object(n.OPENER,'open',return_value=Response(b'x'*32769)):
             with self.assertRaises(ValueError): list(n.stream_chat("test",[]))
     def test_valid_grounding_deltas(self):
-        events=list(n.grounded_events(RESULT,"Question","test",stream=lambda *_:iter(["Answer ","[sample:L1-L3]"])))
+        events=list(n.grounded_events(RESULT,"Question","test",stream=lambda *_,**kw:iter(['{"answer":"Answer ','with evidence","citations":["sample:L1-L3"]}'])))
         self.assertEqual([e["type"] for e in events],["retrieval","delta","delta","final"])
         self.assertEqual(events[-1]["result"]["mode"],"generated")
     def test_invalid_citation_fallback(self):
-        for invalid in ("No citation","Invalid [other:L1-L3]","Valid [sample:L1-L3] fake [other:L1-L3]"):
-            events=list(n.grounded_events(RESULT,"Question","test",stream=lambda *_:iter([invalid])))
+        for invalid in ('{"answer":"No citation","citations":[]}','{"answer":"Invalid","citations":["other:L1-L3"]}','{"answer":"Fake [other:L1-L3]","citations":["sample:L1-L3"]}'):
+            events=list(n.grounded_events(RESULT,"Question","test",stream=lambda *_,**kw:iter([invalid])))
             self.assertEqual(events[-1]["result"]["mode"],"extractive")
             self.assertEqual(events[-1]["result"]["answer"],RESULT["answer"])
+    def test_fragmented_json_prefix(self):
+        self.assertEqual(n.partial_answer('{"answer":"hello'),"hello")
+        self.assertEqual(n.partial_answer('{"answer":"hello\\nworld'),"hello\nworld")
+        self.assertEqual(n.partial_answer('{"answer":"hello\\u00'),"hello")
     def test_timeout_fallback(self):
-        def broken(*_):
+        def broken(*_,**kw):
             yield "Draft"
             raise TimeoutError()
         self.assertEqual(list(n.grounded_events(RESULT,"Q","test",stream=broken))[-1]["result"]["mode"],"extractive")
     def test_abstention_does_not_call_model(self):
-        def fail(*_): raise AssertionError("model invoked")
+        def fail(*_,**kw): raise AssertionError("model invoked")
         events=list(n.grounded_events({**RESULT,"mode":"abstain"},"Q","test",stream=fail))
         self.assertEqual([e["type"] for e in events],["retrieval","final"])
     def test_history_bounds(self):

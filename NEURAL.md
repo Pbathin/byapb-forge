@@ -33,7 +33,7 @@ telemetry, or external model API is bundled.
   reciprocal rank fusion. Configurable similarity threshold, not calibrated
   confidence. Two bounded in-memory embedding indexes keyed by model digest
   and corpus content. Five candidate results per ranker.
-- **Streaming:** model's native NDJSON content chunks → same-origin Studio
+- **Streaming:** model’s native schema-constrained NDJSON content chunks → same-origin Studio
   NDJSON → provisional draft → final response if citation IDs are valid.
   If invalid, incomplete or timed out, use actual source excerpts. Stop aborts
   the browser request; model computation can continue briefly until the daemon

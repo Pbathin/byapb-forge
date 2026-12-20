@@ -1,5 +1,16 @@
 # BYAPB Forge
 
+## New · Intelligence Studio
+
+**Forge v0.3.0** adds a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
+
+```sh
+python studio_server.py
+```
+
+Open http://127.0.0.1:8765 on your machine. No install, API key, cloud service or deployment required for default use. [Studio guide and architecture](STUDIO.md). Optional local Ollama models are explicitly opt-in.
+
+
 **Reusable engineering patterns · Local-first AI · Verifiable examples**
 
 Version 0.2 — Forge II: hybrid retrieval, TypeScript adapters, and durable SQLite.

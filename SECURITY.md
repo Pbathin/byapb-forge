@@ -37,3 +37,6 @@ sensitive datasets or working exploit payloads in a public report.
   Plan retention and access controls; the demonstration does not delete keys.
 - CI is verification only, with read-only repository token permissions, short
   timeouts and standard public runners. No deployment, secrets or publishing.
+
+## Intelligence Studio
+Studio is loopback-only, same-origin, local plaintext SQLite. Static paths are explicitly allowlisted, writes require the same Origin, and request size is capped. No authentication, production rate limiting, or encryption at rest is implemented. Never publish the server or use confidential documents. See [Studio privacy and limitations](STUDIO.md).

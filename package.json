@@ -1,6 +1,6 @@
 {
   "name": "byapb-forge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Original local-first engineering reference utilities",
   "type": "module",
@@ -10,6 +10,8 @@
   "scripts": {
     "test": "node --test forge.test.mjs forge-v2.test.mjs",
     "demo": "node demo.mjs",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "studio": "python studio_server.py",
+    "test:studio": "python -m unittest -v test_studio.py"
   }
 }

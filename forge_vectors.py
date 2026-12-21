@@ -10,12 +10,13 @@ from hashlib import blake2b
 import json
 import math
 from typing import Callable, Sequence
-from urllib import request
+from urllib import request, error
 
 from forge_rag import LexicalIndex, Match, Passage, MODEL_RE, NoRedirect, tokens
 
 EMBED_ENDPOINT = "http://127.0.0.1:11434/api/embed"
 MAX_EMBED_BYTES = 12_000_000
+EMBED_SEGMENT_BYTES = 220
 DIMENSIONS = 1024
 Vector = tuple[float, ...]
 Embedder = Callable[[list[str]], list[Vector]]
@@ -68,6 +69,28 @@ def feature_embeddings(texts: list[str]) -> list[Vector]:
     return [feature_vector(text) for text in texts]
 
 
+def embedding_segments(text: str) -> list[str]:
+    """Conservative UTF-8 input sizing for compact local embedding models.
+    
+    The bound is a byte budget, not a tokenizer or claimed model context size.
+    Prefer a whitespace boundary, never omit non-whitespace source content.
+    """
+    segments=[]
+    remaining=text
+    while remaining:
+        size=0;end=0
+        for char in remaining:
+            width=len(char.encode("utf-8"))
+            if size+width>EMBED_SEGMENT_BYTES:break
+            size+=width;end+=1
+        if end<len(remaining):
+            cut=max(remaining.rfind(" ",0,end),remaining.rfind("\n",0,end),remaining.rfind("\t",0,end))
+            if cut>=end//2:end=cut+1
+        part,remaining=remaining[:end],remaining[end:]
+        if part.strip():segments.append(part)
+    return segments
+
+
 def ollama_embeddings(model: str, timeout: float = 90) -> Embedder:
     """Explicit loopback-only adapter to an installed local embedding model."""
     if not isinstance(model, str) or not MODEL_RE.fullmatch(model) or "cloud" in model.lower():
@@ -81,21 +104,39 @@ def ollama_embeddings(model: str, timeout: float = 90) -> Embedder:
             not isinstance(text, str) or not text.strip() or len(text) > 10_000 for text in texts
         ):
             raise ValueError("Expected 1–16 bounded, nonempty input strings")
-        payload = {"model": model, "input": texts, "truncate": False}
-        req = request.Request(EMBED_ENDPOINT, data=json.dumps(payload).encode(),
-                              headers={"Content-Type": "application/json"}, method="POST")
-        with opener.open(req, timeout=timeout) as response:
-            raw = response.read(MAX_EMBED_BYTES + 1)
-        if len(raw) > MAX_EMBED_BYTES:
-            raise ValueError("Embedding response too large")
-        parsed = json.loads(raw)
-        values = parsed.get("embeddings") if isinstance(parsed, dict) else None
-        if not isinstance(values, list) or len(values) != len(texts) or not all(isinstance(v, list) for v in values):
-            raise ValueError("Invalid embedding response shape")
-        vectors = [normalize(v) for v in values]
+        groups=[embedding_segments(text) for text in texts]
+        segments=[part for group in groups for part in group]
+        vectors=[]
+        # Do not enable daemon-side truncation. Explicitly embed all bounded
+        # segments, then combine normalized vectors for the original input.
+        for start in range(0,len(segments),16):
+            batch=segments[start:start+16]
+            payload = {"model": model, "input": batch, "truncate": False}
+            req = request.Request(EMBED_ENDPOINT, data=json.dumps(payload).encode(),
+                                  headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with opener.open(req, timeout=timeout) as response:
+                    raw = response.read(MAX_EMBED_BYTES + 1)
+            except error.HTTPError as exc:
+                if exc.code==400:
+                    raise ValueError("Local embedding model rejected a bounded input. Select a compatible installed embedding model.") from exc
+                raise
+            if len(raw) > MAX_EMBED_BYTES:
+                raise ValueError("Embedding response too large")
+            parsed = json.loads(raw)
+            values = parsed.get("embeddings") if isinstance(parsed, dict) else None
+            if not isinstance(values, list) or len(values) != len(batch) or not all(isinstance(v, list) for v in values):
+                raise ValueError("Invalid embedding response shape")
+            vectors.extend(normalize(v) for v in values)
         if len({len(v) for v in vectors}) != 1:
             raise ValueError("Inconsistent embedding dimensions")
-        return vectors
+        result=[];offset=0
+        for group in groups:
+            parts=vectors[offset:offset+len(group)];offset+=len(group)
+            if len(parts)==1:result.append(parts[0]);continue
+            weights=[len(part.encode("utf-8")) for part in group]
+            result.append(normalize([sum(v[j]*w for v,w in zip(parts,weights)) for j in range(len(parts[0]))]))
+        return result
     return embed
 
 

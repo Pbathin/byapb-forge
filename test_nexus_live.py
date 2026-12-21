@@ -34,7 +34,7 @@ def main():
         print(json.dumps({"running_model_count":len(runtime["models"]),"reusable_vectors":runtime["incremental"]["entries"]}),flush=True)
         root=Path(__file__).resolve().parent
         paths=["forge_rag.py","forge_vectors.py","forge_hybrid.py","evaluate_hybrid.py"]
-        reopened.nexus_import({"collection":"forge-public","files":[{"path":path,"text":(root/path).read_text()} for path in paths]})
+        reopened.nexus_import({"collection":"forge-public","files":[{"path":path,"text":(root/path).read_text(encoding="utf-8")} for path in paths]})
         project=reopened.atlas.save({"name":"Public Forge source","collections":["forge-public"]})
         atlas=reopened.atlas_retrieve({"id":project["id"],"revision":project["revision"],"query":"feature_vector signed feature hashing trigrams","embedding":models[0]})
         assert atlas["embedding"]=="ollama" and atlas["selected"]

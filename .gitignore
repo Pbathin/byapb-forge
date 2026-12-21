@@ -13,3 +13,7 @@ coverage/
 *.sqlite-wal
 *.sqlite-shm
 *.sqlite-journal
+
+# Local browser captures and release smoke outputs
+screenshots/
+release-results/

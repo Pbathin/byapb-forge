@@ -1,6 +1,6 @@
 # Forge Intelligence Studio
 
-**Local-first AI engineering playground · Forge v0.7.0**
+**Local-first AI engineering playground · Forge v1.0.0-rc.1**
 
 This is a runnable browser-based reference application, not a cloud deployment. It uses native ES modules, accessible HTML/CSS components, the Python standard library HTTP server, and SQLite. Existing Forge II Python and Node APIs remain available.
 

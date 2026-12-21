@@ -1,166 +1,155 @@
-# BYAPB Forge
+<div align="center">
 
-**New in v0.7.0 — Atlas:** [persistent project workspaces, scoped source intelligence, snapshot comparison, architecture navigation and local reports](ATLAS.md).
+# BYAPB Forge
+**Local-first AI engineering intelligence**
+
+Explore codebases, retrieve grounded evidence, compare snapshots and experiment with reliable engineering patterns — on your own machine.
 
 [![Verification](https://github.com/Pbathin/byapb-forge/actions/workflows/verify.yml/badge.svg)](https://github.com/Pbathin/byapb-forge/actions/workflows/verify.yml)
 
-## Intelligence Studio
+**Release candidate · 1.0.0-rc.1**
 
-**Forge v0.7.0** provides a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
+[Quick start](#quick-start) · [Intelligence Studio](#intelligence-studio) · [Verification](#verification) · [Release readiness](RELEASE.md)
+
+</div>
+
+## Why Forge?
+
+Forge is an original reference project for developers learning how AI-powered engineering tools work. It combines real, opt-in local inference with inspectable retrieval, static code intelligence, and reusable reliability and security patterns.
+
+The default Studio runs with **Python 3.11+, no runtime dependencies, zero API keys and no mandatory cloud services**. Local model inference is optional; install and verify Ollama models separately. The project is not a production multi-user platform.
+
+## Quick start
 
 ```sh
+git clone https://github.com/Pbathin/byapb-forge.git
+cd byapb-forge
 python forge.py doctor
 python forge.py start --open
 ```
 
-Open http://127.0.0.1:8765 on your machine. No install, API key, cloud service or deployment required for default use. [Studio guide and architecture](STUDIO.md). Optional local Ollama models are explicitly opt-in. Neural adds real streamed inference, learned semantic embeddings, bounded model-planned workflows and model evaluation. See [Neural setup, architecture and verification](NEURAL.md). Nexus adds bounded local codebase and Markdown/PDF text intelligence, persistent learned vector indexes, multi-model benchmarking and interactive trace inspection. [Nexus guide](NEXUS.md). Cortex adds read-only change impact analysis and local model monitoring. [Cortex guide](CORTEX.md). Atlas organizes indexed sources into local projects, compares explicit snapshots and exports evidence. [Atlas guide](ATLAS.md).
+Open **http://127.0.0.1:8765** locally if the browser does not open. Stop with Ctrl+C. On Windows, use `py` instead of `python` if necessary.
 
+For automation: `python forge.py --version`, `python forge.py doctor --json`, and `python release_smoke.py`.
 
-**Reusable engineering patterns · Local-first AI · Verifiable examples**
+## Intelligence Studio
 
-Version 0.7 — Atlas: project-scoped intelligence, above the existing reusable utilities.
+| Workspace | Purpose |
+| --- | --- |
+| Retrieval | Inspect BM25, hashed vectors, hybrid ranking and cited excerpts. |
+| Neural | Stream actual optional local model inference, learned embeddings and controlled model-planned workflows. |
+| Documents | Index trusted text documents in a bounded local corpus. |
+| Nexus | Index source collections; inspect static symbols, imports and persistent vector indexes. |
+| Cortex | Review a proposed change, inspect affected sources, and converse across selected collections. |
+| Atlas | Save project-scoped workspaces, trace architecture, compare snapshots and export evidence. |
+| Evaluation | Benchmark retrieval against transparent synthetic questions and inspect misses. |
+| Workflows | Trace bounded, deterministic or validated model-planned tool execution. |
+| Security | Explore tenant-aware authorization, structured redaction and deny-by-default tool policy. |
 
-[MIT License](LICENSE) · Node.js · Python · No dependencies
+[Studio guide](STUDIO.md) · [Neural](NEURAL.md) · [Nexus](NEXUS.md) · [Cortex](CORTEX.md) · [Atlas](ATLAS.md)
 
-Forge is an original, small reference toolkit for developers building reliable,
-security-aware applications and evidence-grounded AI features. It brings
-architectural patterns to life as runnable examples with synthetic fixtures.
-The default workflows have **zero third-party package dependencies, zero API keys,
-zero cloud infrastructure and zero deployment**.
+### Example: investigate Forge's own code
 
-## Modules
+1. Open **Nexus** and import the four local public files `forge_rag.py`, `forge_vectors.py`, `forge_hybrid.py` and `evaluate_hybrid.py` as a collection.
+2. In **Atlas**, link the collection to a project.
+3. Inspect the import graph, or ask: **How does feature_vector use signed feature hashing and trigrams?**
+4. Review the selected source and exact line evidence. Import a separate snapshot to compare changes.
 
-| Module | What it demonstrates | Boundary |
-| --- | --- | --- |
-| [Tenant-aware policy](forge-security.mjs) | Deny-by-default roles and tenant boundaries | Not authentication; trusted context required |
-| [Structured redaction](forge-security.mjs) | Nested key redaction, bounded traversal and non-mutation | Not a general secret detector |
-| [Retry](forge-retry.mjs) | Explicit idempotency, bounded backoff, jitter and cancellation | Caller classifies errors and sets deadlines |
-| [Idempotency](forge-idempotency.mjs) | Scoped key, request fingerprint, coalescing, TTL | One process, no durable exactly-once guarantee |
-| [RAG pipeline](forge_rag.py) | BM25 lexical search, cited excerpts, evidence abstention | Synthetic corpus; not vector search |
-| [Optional local AI](forge_rag.py) | Ollama chat adapter and returned citation validation | Requires an installed offline model |
-| [Hybrid retrieval](forge_vectors.py) | Reciprocal rank fusion of BM25 and local vectors | Hashed features by default; optional learned embeddings |
-| [TypeScript adapters](forge-adapters.ts) | Fetch-compatible handlers and Express-style middleware | Trusted authentication and scoped resource loader required |
-| [Durable SQLite](forge-durable.mjs) | Replay after restart; domain mutation and record in one transaction | Same-database, synchronous effects only |
+Run the reproducible public-code smoke without opening a browser:
 
-## Start in under a minute
-
-Prerequisites: Node.js 24 (including built-in SQLite and native TypeScript stripping) and Python 3.11+. No runtime npm or pip packages to install. The optional strict type check uses TypeScript 5.9.3.
-Run these commands from the repository root:
-
-```bash
-node demo.mjs
-node --test forge.test.mjs forge-v2.test.mjs
-python -m unittest -v test_forge_rag.py test_forge_vectors.py
-python evaluate_rag.py
-python evaluate_hybrid.py
-python forge_hybrid.py "tenant-scoping authorizing"
-python forge_rag.py "How should I retry transient errors?"
+```sh
+python release_smoke.py
 ```
 
-The RAG baseline prints exact source passages with line references. Ask a question
-outside the corpus to see abstention.
+The smoke uses disposable SQLite data, four public files and three known-source questions. It measures top-three expected source retrieval, source integrity, import graph, comparison and restart persistence.
 
-```bash
-python forge_rag.py "What is the population of Mars?"
-```
-
-### Optional local generation
-
-After installing Ollama separately and verifying that your selected model runs
-offline, for example a locally installed `qwen2.5-coder:3b` model:
-
-```bash
-python forge_rag.py "How should I retry transient errors?" --ollama-model qwen2.5-coder:3b
-```
-
-Model download and inference require your own storage and compute. Forge does
-not use a paid API or download any model automatically. The client uses the
-local [Ollama chat API](https://docs.ollama.com/api/chat). The original utility generation branch is contract-tested with a mock; later Studio releases include separate real-model CI smoke tests. Citation membership is checked, but claims still require review.
-
-## Hybrid retrieval (Forge II)
-
-The new path combines keyword BM25 and normalized hashed character n-gram vectors using reciprocal rank fusion. This offline vector baseline is **not** a learned semantic embedding model. The optional local Ollama embedding adapter uses the [embedding API](https://docs.ollama.com/capabilities/embeddings) and can be combined with local generation.
-
-```bash
-python forge_hybrid.py "tenant-scoping authorizing"
-# With independently installed, verified offline models:
-python forge_hybrid.py "tenant-scoping authorizing" --embedding-model nomic-embed-text --chat-model qwen2.5-coder:3b
-```
-
-Both optional HTTP adapters use loopback and refuse redirects and cloud-name models. The original utility adapters use mocked HTTP contracts; later Studio releases include separate live model verification.
-
-## RAG example
+### Architecture
 
 ```mermaid
 flowchart LR
-    Q["Question"] --> R["BM25 retrieval"]
-    Q --> H["Local vector retrieval"]
-    C --> H
-    H --> F["Reciprocal rank fusion"]
-    R --> F
-    C["Synthetic corpus"] --> R
-    F --> E{"Matching passages?"}
-    E -->|No| A["Abstain"]
-    E -->|Yes| S["Source IDs + excerpts"]
-    S --> B["Offline extractive answer"]
-    S --> M["Optional local model"]
-    M --> V["Validate citation IDs"]
-    B --> O["Output with evidence"]
-    V --> O
+  U[Local browser · nine workspaces] --> A[Loopback HTTP API]
+  A --> P[Project and source services]
+  A --> R[Hybrid retrieval]
+  P --> D[(Local SQLite)]
+  D --> R
+  R --> E[Extractive cited evidence]
+  R --> O[Optional installed offline Ollama]
+  O --> V[Citation membership validation]
+  P --> G[Static architecture and comparison]
+  G --> U
+  E --> U
+  V --> U
 ```
 
-## Reuse an engineering utility
+Imported data is stored locally in plaintext SQLite. Code is parsed, never executed; analysis does not mutate indexed source. Static imports and symbols are approximations, not exhaustive runtime call graphs. Optional local inference does not require cloud APIs; verify your chosen model and daemon independently.
+
+## Engineering utilities
+
+Node.js 24+ enables the JavaScript/TypeScript reference utilities. For Studio alone, Node is not required.
+
+| Pattern | Implementation |
+| --- | --- |
+| Tenant-aware policy and structured redaction | [forge-security.mjs](forge-security.mjs) |
+| Bounded retry, deadlines and cancellation | [forge-retry.mjs](forge-retry.mjs) |
+| Scoped idempotency and coalescing | [forge-idempotency.mjs](forge-idempotency.mjs) |
+| Durable same-database transactions | [forge-durable.mjs](forge-durable.mjs) |
+| HTTP and middleware adapters | [forge-adapters.ts](forge-adapters.ts) |
+| Grounded lexical retrieval | [forge_rag.py](forge_rag.py) |
+| Hybrid retrieval and optional semantic embedding | [forge_vectors.py](forge_vectors.py) |
 
 ```js
 import { authorize } from './forge-security.mjs';
 
 const actor = { id: 'demo', tenantId: 'tenant-a', roles: ['editor'] };
 const resource = { id: 'record-demo', tenantId: 'tenant-a' };
-const decision = authorize(actor, 'write', resource);
-
-console.log(decision); // { allowed: true, reason: 'permitted' }
+console.log(authorize(actor, 'write', resource));
 ```
 
-Read the [architecture patterns and decisions](ARCHITECTURE.md) before adapting
-utilities to a real system. All demonstrations are intentionally self-contained.
+These are reference patterns with explicit boundaries: trusted authentication context, same-database transactions, and configured retention are required for real systems. See [architecture trade-offs](ARCHITECTURE.md).
 
-## Historical Forge II utility baseline
+## Optional real local AI
 
-| Local check | Result |
-| --- | --- |
-| Node engineering and adapter tests | 31/31 passed |
-| Python RAG and vector tests | 28/28 passed |
-| Strict TypeScript check | Passed (5.9.3) |
-| Original retrieval smoke set | 9/9 passed |
-| Expanded synthetic retrieval set | 50 questions; see below |
-| Runtime packages | 0 |
-| Paid services, deployment | None |
+Start your independently installed and verified offline Ollama daemon, then:
 
-The expanded evaluation retains difficult spelling/morphology variants rather than hiding misses.
+```sh
+python forge.py start --enable-ollama --open
+```
 
-| Metric | BM25 | Hybrid |
+Select an available installed chat or embedding model in the relevant workspace. Default hashed features are **not learned semantic embeddings**. In learned-embedding mode, bounded UTF-8 segmentation and normalized pooled vectors avoid silently truncating long source inputs. Compatibility and quality depend on the model and hardware; no weights are downloaded automatically.
+
+## Verification
+
+```sh
+node --test forge.test.mjs forge-v2.test.mjs
+python -m unittest -v test_forge_rag.py test_forge_vectors.py test_studio.py test_neural.py test_nexus.py
+python release_smoke.py
+python evaluate_rag.py
+python evaluate_hybrid.py
+```
+
+The 50-question synthetic evaluation is intentionally transparent:
+
+| Metric | BM25 | Hashed hybrid |
 | --- | ---: | ---: |
-| Correct first source (36 answerable) | 32/36 | 33/36 |
+| Top-1 correct (36 answerable) | 32/36 | 33/36 |
 | Hit@3 (36 answerable) | 32/36 | 33/36 |
-| MRR (answerable only) | 0.8889 | 0.9167 |
+| Mean reciprocal rank | 0.8889 | 0.9167 |
 | Correct abstention (14 unanswerable) | 14/14 | 14/14 |
 
-Three answerable questions still return no evidence in hybrid mode. These are synthetic smoke checks, not a real-data accuracy benchmark. See [evaluation cases](retrieval_cases.json) and [evaluator](evaluate_hybrid.py).
-Local tests ran on Node 24.24.0 and Python 3.12.16. For verification without a globally installed compiler, optionally run `npm exec --yes --package=typescript@5.9.3 -- tsc -p tsconfig.json` (downloads only a development tool).
+Three answerable questions still miss in the hybrid baseline. These figures are reference-corpus results, not a claim of production AI accuracy. The [evaluation cases](retrieval_cases.json) remain available for review.
 
-## Design and responsible use
+### Release candidate status
 
-- [Architecture patterns and trade-offs](ARCHITECTURE.md)
-- [Forge II adapter and SQLite examples](FORGE-II.md)
-- [Security policy and limitations](SECURITY.md)
-- [Synthetic reference corpus](forge_corpus.json)
-- [MIT License](LICENSE)
+See [release readiness and exact verification commands](RELEASE.md). The prior Atlas commit passed standard browser CI, but the live-model real-source test encountered an HTTP 400. The correction and new release candidate must pass fresh CI, live-model and Windows verification before a stable tag is created. Actual browser screenshots can be captured with `python capture_release.py --output screenshots` after installing optional Playwright Chromium; no synthetic previews are represented as actual screenshots.
 
-Forge is a learning and engineering-reference project, not a production-ready
-security or AI platform. It contains no private application code, employer
-configuration or operational data. Contributions and improvements should include
-clear boundaries, reproducible tests and a brief explanation of design decisions.
+## Responsible use
+
+- This is a trusted-local engineering reference, not production authentication or a security certification.
+- Never expose the loopback service through public tunnels or import confidential data without permission.
+- Reports and the SQLite database are plaintext. Review exports before sharing.
+- No telemetry, paid inference API, deployment or npm publishing is required.
+- [Security policy](SECURITY.md) · [MIT license](LICENSE) · [Architecture](ARCHITECTURE.md)
 
 ---
 
-**[byapb.](https://byapb.com)** · Software engineering × artificial intelligence
+**[byapb.](https://byapb.com)** — Software engineering × artificial intelligence

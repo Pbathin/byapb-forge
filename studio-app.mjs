@@ -22,8 +22,8 @@ const app=document.querySelector('#app');
 const main=el('main',{id:'main',tabindex:'-1'});
 const navEl=el('nav',{'aria-label':'Studio modules',class:'nav'});
 const connection=el('span',{class:'connection'},'Connecting…');
-const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.7.0')));
-const rail=el('aside',{class:'rail'},el('div',{class:'rail-top'},el('span',{class:'eyebrow'},'WORKSPACE'),navEl),el('div',{class:'rail-bottom'},el('span',{class:'local-orbit','aria-hidden':'true'},'◉'),el('strong',{},'Local environment'),text('No cloud services. Your data stays on this machine.'),el('a',{href:'https://github.com/Pbathin/byapb-forge',target:'_blank',rel:'noopener noreferrer',class:'repo-link'},'Source repository ↗')));
+const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v1.0.0-rc.1')));
+const rail=el('aside',{class:'rail'},el('div',{class:'rail-top'},el('span',{class:'eyebrow'},'WORKSPACE'),navEl),el('div',{class:'rail-bottom'},el('span',{class:'local-orbit','aria-hidden':'true'},'◉'),el('strong',{},'Local environment'),text('No required cloud services. Use trusted offline models.'),el('a',{href:'https://github.com/Pbathin/byapb-forge',target:'_blank',rel:'noopener noreferrer',class:'repo-link'},'Source repository ↗')));
 app.append(header,el('div',{class:'shell'},rail,main));
 const scopeSelect=()=>select([['all','Sample + local'],['sample','Sample corpus'],['local','Local documents only']],'all');
 function hero(item){

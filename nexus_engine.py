@@ -248,7 +248,7 @@ class NexusStore:
         return [p for row in self.rows(collection) for p in chunks(row)]
     @staticmethod
     def passage_key(model,digest,p):
-        return sha256(json.dumps(["cortex-v1",model,digest,p.source_id,p.title,p.text],ensure_ascii=False).encode()).hexdigest()
+        return sha256(json.dumps(["cortex-embed-v2",model,digest,p.source_id,p.title,p.text],ensure_ascii=False).encode()).hexdigest()
     def read_chunk_vectors(self,model,digest,passages):
         found={}
         with self.connect() as db:
@@ -284,7 +284,7 @@ class NexusStore:
         return True
     @staticmethod
     def key(model,digest,corpus):
-        return sha256(json.dumps(["forge-vector-v1",model,digest,corpus]).encode()).hexdigest()
+        return sha256(json.dumps(["forge-vector-v2",model,digest,corpus]).encode()).hexdigest()
     def get_vectors(self,model,digest,corpus,count):
         key=self.key(model,digest,corpus)
         with self.connect() as db:

@@ -43,7 +43,7 @@ flowchart LR
 - Up to 12 saved projects, three existing collections per project; Nexus retains its own source and collection caps.
 - Each analysis checks the saved metadata revision and uses one transactional source snapshot. Collection deletion automatically removes links and increments affected project revisions. Recreating a collection with the same name does not silently re-link it.
 - A project revision tracks metadata, not a Git commit or immutable file version. Source imports can change between requests; comparison includes SHA-256 content digests. Static imports, symbols and line alignment are approximate; no runtime call graph, Git history, or exhaustive semantic change proof.
-- Project retrieval uses only linked source snapshots on the server. Default hashed features are not learned embeddings; Atlas returns extractive cited evidence. Optional embeddings use the already installed local Ollama daemon.
+- Project retrieval uses only linked source snapshots on the server. Default hashed features are not learned embeddings; Atlas returns extractive cited evidence. Optional embeddings use the already installed local Ollama daemon. Long inputs are split into conservative UTF-8 byte segments and normalized, byte-weighted pooled vectors; daemon truncation remains disabled. This preserves non-whitespace evidence but does not guarantee compatibility with every tokenizer or model. Existing embedding cache keys are versioned for this change.
 - The local database and downloaded exports are plaintext. No multi-user security boundary, telemetry, source execution, cloud model downloads, or deployment. Never ingest employer or private code without permission.
 
 ## Verification

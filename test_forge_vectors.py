@@ -2,8 +2,9 @@ import json
 import math
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from forge_rag import DEFAULT_CORPUS, LexicalIndex, answer, load_corpus
-from forge_vectors import EMBED_ENDPOINT, HybridIndex, feature_vector, feature_embeddings, normalize, ollama_embeddings
+from forge_vectors import EMBED_ENDPOINT, HybridIndex, feature_vector, feature_embeddings, normalize, ollama_embeddings, embedding_segments, EMBED_SEGMENT_BYTES
 
 
 class VectorTests(unittest.TestCase):
@@ -88,6 +89,41 @@ class VectorTests(unittest.TestCase):
             response.read.return_value=raw
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 embed(["a","b"])
+
+    def test_segment_bound_preserves_non_whitespace_text(self):
+        source="x"*500+" αβγ 😃 "*80+"end"
+        parts=embedding_segments(source)
+        self.assertGreater(len(parts),1)
+        self.assertTrue(all(0<len(p.encode("utf-8"))<=EMBED_SEGMENT_BYTES for p in parts))
+        self.assertEqual("".join("".join(parts).split()),"".join(source.split()))
+
+    @patch("forge_vectors.request.build_opener")
+    def test_long_input_embeds_all_segments_and_pools(self,build):
+        import contextlib
+        requests=[]
+        def send(req,timeout):
+            batch=json.loads(req.data)
+            requests.append(batch)
+            class Response:
+                def read(self,_):
+                    return json.dumps({"embeddings":[[1,2] for _ in batch["input"]]}).encode()
+            return contextlib.nullcontext(Response())
+        build.return_value.open.side_effect=send
+        source="alpha "*1000+"last source marker"
+        result=ollama_embeddings("all-minilm:v2")([source,"short query"])
+        sent=[part for req in requests for part in req["input"]]
+        self.assertGreater(len(requests),1)
+        self.assertEqual(sent,embedding_segments(source)+["short query"])
+        self.assertTrue(all(not r["truncate"] and 1<=len(r["input"])<=16 for r in requests))
+        self.assertEqual(len(result),2)
+        self.assertAlmostEqual(result[0][0],result[1][0])
+        self.assertAlmostEqual(sum(x*x for x in result[0]),1)
+
+    @patch("forge_vectors.request.build_opener")
+    def test_model_input_rejection_is_actionable(self,build):
+        build.return_value.open.side_effect=HTTPError(EMBED_ENDPOINT,400,"Bad Request",None,None)
+        with self.assertRaisesRegex(ValueError,"compatible installed embedding model"):
+            ollama_embeddings("all-minilm:v2")(["source"])
 
     def test_cloud_model_rejected(self):
         for model in ["embeddinggemma:cloud","https://example.invalid/model","abc-cloud"]:

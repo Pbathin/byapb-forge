@@ -13,7 +13,8 @@ from neural_engine import installed_models, require_model, grounded_events, vali
 from forge_rag import Passage, LexicalIndex, Match, DEFAULT_CORPUS, load_corpus, answer, ollama_generator
 from forge_vectors import HybridIndex, ollama_embeddings
 from evaluate_hybrid import metrics
-from nexus_engine import NexusStore, collection_name
+from nexus_engine import NexusStore, collection_name, safe_path
+from cortex_engine import scopes, change_report, architecture, running_models
 
 MAX_DOCS = 20
 MAX_TEXT = 8000
@@ -99,7 +100,15 @@ class Studio:
         return {"deleted": True}
 
     def passages(self, scope):
-        if isinstance(scope,str) and scope.startswith("nexus:"):
+        if isinstance(scope,list):
+            names=scopes(scope)
+            # One read snapshot, so a selected collection cannot disappear between reads.
+            rows=self.nexus.rows()
+            if any(not any(row["collection"]==name for row in rows) for name in names):
+                raise ValueError("A selected collection does not exist.")
+            from nexus_engine import chunks
+            result=[p for row in rows if row["collection"] in names for p in chunks(row)]
+        elif isinstance(scope,str) and scope.startswith("nexus:"):
             result=self.nexus.passages(collection_name(scope[6:]))
         else:
             if scope not in ("all", "sample", "local"): raise ValueError("Invalid corpus scope.")
@@ -115,7 +124,9 @@ class Studio:
 
     def nexus_import(self,payload,pdf=False):
         with self.lock:
-            result=self.nexus.import_files(payload,pdf=pdf);self.vector_cache.clear();return result
+            result=self.nexus.import_files(payload,pdf=pdf)
+            if result["changed"]:self.vector_cache.clear()
+            return result
 
     def nexus_delete(self,payload):
         with self.lock:
@@ -135,10 +146,34 @@ class Studio:
                 self.vector_cache.move_to_end(key)
                 return self.vector_cache[key]
         vectors=self.nexus.get_vectors(info["name"],info["digest"],corpus,len(passages)) if info["digest"] else None
-        index=HybridIndex(passages,ollama_embeddings(model,timeout=60),vector_min=threshold,precomputed=vectors)
-        index.storage="persistent reuse" if vectors is not None else "built"
+        embed=ollama_embeddings(model,timeout=60)
+        reused=0
+        storage="persistent reuse" if vectors is not None else "built"
         if vectors is None:
+            cached=self.nexus.read_chunk_vectors(info["name"],info["digest"],passages) if info["digest"] else {}
+            def assemble(known):
+                output=[known.get(i) for i in range(len(passages))]
+                missing=[i for i,v in enumerate(output) if v is None]
+                for start in range(0,len(missing),16):
+                    batch=missing[start:start+16]
+                    result=embed([passages[i].title+"\n"+passages[i].text for i in batch])
+                    if len(result)!=len(batch):raise ValueError("Embedding count mismatch.")
+                    for i,v in zip(batch,result):output[i]=v
+                return output
+            vectors=assemble(cached)
+            if len({len(v) for v in vectors})!=1 and cached:
+                cached={};vectors=assemble({})
+            reused=len(cached)
+            storage="incremental reuse" if reused else "built"
+            index=HybridIndex(passages,embed,vector_min=threshold,precomputed=vectors)
+            self.nexus.put_chunk_vectors(info["name"],info["digest"],passages,index.vectors,epoch)
             self.nexus.put_vectors(info["name"],info["digest"],corpus,index.vectors,epoch)
+        else:
+            reused=len(passages)
+            index=HybridIndex(passages,embed,vector_min=threshold,precomputed=vectors)
+        index.storage=storage
+        index.reused_passages=reused
+        index.embedded_passages=len(passages)-reused
         with self.lock:
             if self.nexus.epoch()==epoch:
                 self.vector_cache[key]=index
@@ -203,6 +238,49 @@ class Studio:
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
                 "lexical":[public_match(m) for m in lexical], "vector":[public_match(m) for m in vector],
                 "fused":[public_match(m) for m in fused], "selected":[public_match(m) for m in matches]}
+
+    def cortex_graph(self,payload):
+        collection=collection_name(payload.get("collection"))
+        rows=self.nexus.rows(collection)
+        if not rows:raise ValueError("Import a source collection first.")
+        return {"collection":collection,**architecture(rows)}
+
+    def cortex_source(self,payload):
+        collection=collection_name(payload.get("collection"));path=safe_path(payload.get("path"))
+        row=next((r for r in self.nexus.rows(collection) if r["path"]==path),None)
+        if row is None or path.lower().endswith(".pdf"):raise ValueError("Select an indexed text source.")
+        return {"path":path,"text":row["text"],"digest":sha256(row["text"].encode()).hexdigest()}
+
+    def cortex_impact(self,payload):
+        collection=collection_name(payload.get("collection"))
+        report={"collection":collection,**change_report(self.nexus.rows(collection),payload)}
+        model=payload.get("chat","")
+        if not isinstance(model,str):raise ValueError("Invalid chat model.")
+        if model:
+            if not self.allow_ollama:raise ValueError("Local Ollama is disabled.")
+            require_model(model)
+            # Only bounded static findings are sent to the local model, not proposed source text.
+            snapshot={k:report[k] for k in ("path","changed","added_lines","removed_lines","parser_before","parser_after","notice")}
+            for k in ("affected","added_symbols","removed_symbols","added_dependencies","removed_dependencies"):
+                snapshot[k]=report[k][:12]
+                snapshot[k+"_total"]=len(report[k])
+            evidence=[{"id":"impact-1:L1-L1","title":"Static change report (bounded summary)","text":json.dumps(snapshot,ensure_ascii=False)}]
+            base={"mode":"extractive","answer":"Static findings only; review all affected candidates and run tests.","citations":["impact-1:L1-L1"],"evidence":evidence}
+            question="Summarize candidate review areas from the static report. Do not claim runtime breakage, verified behavior, or executed tests."
+            for event in grounded_events(base,question,model):
+                if event["type"]=="final":
+                    report["ai_summary"]={k:event["result"].get(k) for k in ("mode","answer","citations","generation")}
+        return report
+
+    def cortex_runtime(self):
+        info=self.nexus.summary()
+        models=[];connected=False
+        if self.allow_ollama:
+            try:models=running_models();connected=True
+            except (ValueError,OSError,TypeError,TimeoutError):pass
+        return {"enabled":self.allow_ollama,"connected":connected,"models":models,
+                "incremental":info["incremental"],"indexes":len(info["indexes"]),
+                "index_bytes":sum(row["bytes"] for row in info["indexes"])}
 
     def chat_events(self,payload):
         model=payload.get("chat","")

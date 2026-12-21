@@ -1,6 +1,6 @@
 # Forge Intelligence Studio
 
-**Local-first AI engineering playground · Forge v0.5.0**
+**Local-first AI engineering playground · Forge v0.6.0**
 
 This is a runnable browser-based reference application, not a cloud deployment. It uses native ES modules, accessible HTML/CSS components, the Python standard library HTTP server, and SQLite. Existing Forge II Python and Node APIs remain available.
 
@@ -22,6 +22,7 @@ Open **http://127.0.0.1:8765** in your browser. Keep the terminal running. Stop 
 | Neural | Actual opt-in local model streaming, learned embeddings, in-memory conversation, controlled model planner. See [Neural](NEURAL.md). |
 | Documents | Paste or import .txt/.md, title, capped text; three-line chunks, stored explicitly in SQLite; delete individually; sample/local/all scope. |
 | Nexus | Local source collections, static code symbols/dependencies, persistent learned-vector indexes, benchmarking. See [Nexus](NEXUS.md). |
+| Cortex | Interactive architecture, read-only change comparison, selected-collection chat, exports, incremental vector cache, local model monitoring. See [Cortex](CORTEX.md). |
 | Evaluation | Run 50 fixed synthetic cases against BM25 and hybrid; top-1, hit@3, MRR, abstention and individual failures. Custom documents are excluded. |
 | Workflows | Deterministic, bounded research/compare/audit workflows and real tool execution traces. No autonomous LLM or arbitrary shell/tool execution. |
 | Security | Execute existing Forge tenant authorization and metadata redaction; simulate a deny-by-default tool allowlist. Not a penetration test or an LLM prompt-injection benchmark. |

@@ -1,4 +1,6 @@
-# Forge Nexus · v0.5.0
+# Forge Nexus · v0.5.0 foundations
+
+**Cortex v0.6.0 extends Nexus:** see [CORTEX.md](CORTEX.md) for incremental source-vector reuse, multi-collection chat, architecture and impact analysis.
 
 Nexus is an extension of the existing local-first Forge Studio. It adds a bounded
 source collection workspace, static source inspection, persistent learned-vector
@@ -53,10 +55,10 @@ embedding model. Nexus keys SQLite vector indexes by exact model name, model
 digest, corpus digest and format version. On restart it restores validated
 vector data and only embeds the new query. The vector cache stores no query /
 answer history. Missing, incompatible or malformed entries rebuild safely.
-Mutation/deletion atomically invalidates persisted indexes; a generation
+Mutation/deletion atomically invalidates whole-corpus indexes; Cortex retains only reusable vectors for unchanged sources. A generation
 counter prevents an in-flight build from persisting after invalidation.
 
-The cache is bounded to six entries and 24 MB of vector BLOB data with
+The whole-corpus cache is bounded to six entries and 24 MB of vector BLOB data with
 least-recently-used persistent eviction; two indexes are held in memory.
 Only learned embedding indexes are persisted; hashed features are an offline
 baseline. SQLite storage is plaintext. Clear persisted vectors from Nexus

@@ -1,6 +1,7 @@
 import {el,text,button,badge,panel,field,select,input,textarea,metric,empty,alert,evidenceCard,table,api,action} from './studio-components.mjs';
 import {neuralLab,cancelNeural} from './neural-ui.mjs';
 import {nexusLab} from './nexus-ui.mjs';
+import {cortexLab,cancelCortex} from './cortex-ui.mjs';
 import {workflowGraph} from './workflow-graph.mjs';
 import {authorize,redact} from './forge-security.mjs';
 
@@ -9,6 +10,7 @@ const nav=[
  ['neural','Neural','✳','Neural Lab','Stream local model responses and execute controlled AI workflows.'],
  ['documents','Documents','▤','Document Library','Build your own bounded, local knowledge base.'],
  ['nexus','Nexus','⌬','Nexus Workspace','Explore source intelligence, persistent vector indexes and measured model performance.'],
+ ['cortex','Cortex','◈','Cortex Workspace','Compare proposed code changes, explore architecture and converse across source collections.'],
  ['evaluation','Evaluation','▥','Evaluation Lab','Measure retrieval quality against transparent ground truth.'],
  ['agents','Workflows','⌘','Agent Lab','Trace bounded tool workflows, one step at a time.'],
  ['security','Security','◇','Security Lab','Explore access boundaries and untrusted input.']
@@ -18,7 +20,7 @@ const app=document.querySelector('#app');
 const main=el('main',{id:'main',tabindex:'-1'});
 const navEl=el('nav',{'aria-label':'Studio modules',class:'nav'});
 const connection=el('span',{class:'connection'},'Connecting…');
-const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.5.0')));
+const header=el('header',{class:'topbar'},el('a',{href:'#retrieval',class:'brand'},el('span',{class:'brand-mark','aria-hidden':'true'},'F'),el('span',{},'forge',el('span',{class:'brand-dot'},'.')),el('small',{},'INTELLIGENCE STUDIO')),el('div',{class:'header-right'},connection,el('span',{class:'version'},'v0.6.0')));
 const rail=el('aside',{class:'rail'},el('div',{class:'rail-top'},el('span',{class:'eyebrow'},'WORKSPACE'),navEl),el('div',{class:'rail-bottom'},el('span',{class:'local-orbit','aria-hidden':'true'},'◉'),el('strong',{},'Local environment'),text('No cloud services. Your data stays on this machine.'),el('a',{href:'https://github.com/Pbathin/byapb-forge',target:'_blank',rel:'noopener noreferrer',class:'repo-link'},'Source repository ↗')));
 app.append(header,el('div',{class:'shell'},rail,main));
 const scopeSelect=()=>select([['all','Sample + local'],['sample','Sample corpus'],['local','Local documents only']],'all');
@@ -116,10 +118,10 @@ function security(){
     panel('Privacy-aware logging','Run the original Forge redaction utility. Use synthetic JSON only; free-form strings may still contain secrets.',field('Input metadata',json),redactButton,redacted),
     panel('Untrusted tool proposal','A deterministic allowlist demonstration for prompt-injection defense. This is not an LLM attack benchmark.',field('Proposed tool',proposal),gate,trace));
 }
-const pages={retrieval,neural:()=>neuralLab(inventory,resultView),documents,nexus:()=>nexusLab(resultView),evaluation,agents,security};
+const pages={retrieval,neural:()=>neuralLab(inventory,resultView),documents,nexus:()=>nexusLab(resultView),cortex:()=>cortexLab(resultView),evaluation,agents,security};
 async function refresh(){inventory=await api('inventory');connection.textContent='● Local only';connection.classList.add('online');}
 function route(focus=false){
-  cancelNeural();
+  cancelNeural();cancelCortex();
   const key=location.hash.slice(1),item=nav.find(n=>n[0]===key)||nav[0];
   navEl.replaceChildren(...nav.map(n=>el('a',{href:'#'+n[0],class:'nav-link '+(n===item?'active':''),'aria-current':n===item?'page':null},el('span',{class:'nav-icon','aria-hidden':'true'},n[2]),el('span',{},n[1]))));
   main.replaceChildren(hero(item),pages[item[0]](),el('footer',{class:'footer'},'byapb. / LOCAL-FIRST ENGINEERING',el('span',{},'Synthetic examples · No telemetry')));

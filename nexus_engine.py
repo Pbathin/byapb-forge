@@ -26,6 +26,8 @@ MAX_CHUNKS=500
 MAX_PDF_BYTES=500_000
 MAX_CACHE_BYTES=24_000_000
 MAX_CACHE_ENTRIES=6
+MAX_CHUNK_CACHE_BYTES=12_000_000
+MAX_CHUNK_CACHE_ENTRIES=1000
 EXTENSIONS={".py",".js",".jsx",".mjs",".ts",".tsx",".java",".go",".rs",".cs",".css",".html",".sql",".md",".txt",".json",".yaml",".yml",".pdf"}
 BLOCKED={"node_modules","dist","build","vendor","coverage","target","__pycache__","venv","secrets","credentials","private","keys"}
 SECRET_NAME=re.compile(r"(^|[._-])(secret|secrets|credentials|password|passwd|private[-_]?key|token|apikey)([._-]|$)",re.I)
@@ -157,10 +159,15 @@ class NexusStore:
             db.execute("CREATE TABLE IF NOT EXISTS vector_indexes (cache_key TEXT PRIMARY KEY, model TEXT NOT NULL, digest TEXT NOT NULL, corpus TEXT NOT NULL, dims INTEGER NOT NULL, count INTEGER NOT NULL, vectors BLOB NOT NULL, touched REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS nexus_meta (id INTEGER PRIMARY KEY CHECK(id=1), epoch INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO nexus_meta VALUES (1,0)")
+            db.execute("CREATE TABLE IF NOT EXISTS cortex_vectors (cache_key TEXT PRIMARY KEY, source_id TEXT NOT NULL, dims INTEGER NOT NULL, vector BLOB NOT NULL, touched REAL NOT NULL)")
     def connect(self):return sqlite3.connect(self.path,timeout=5)
     @staticmethod
-    def invalidate(db):
+    def invalidate(db, changed_sources=None):
         db.execute("DELETE FROM vector_indexes")
+        if changed_sources is None:
+            db.execute("DELETE FROM cortex_vectors")
+        else:
+            db.executemany("DELETE FROM cortex_vectors WHERE source_id=?", [(sid,) for sid in changed_sources])
         db.execute("UPDATE nexus_meta SET epoch=epoch+1 WHERE id=1")
     def clear(self):
         with self.connect() as db:self.invalidate(db)
@@ -195,21 +202,26 @@ class NexusStore:
             db.execute("BEGIN IMMEDIATE")
             existing=[dict(zip(("id","collection","path","text"),r)) for r in db.execute("SELECT id,collection,path,text FROM nexus_files")]
             merged={(r["collection"],r["path"]):r for r in existing}
+            changed=[];created=0
             for row in prepared:
                 key=(collection,row["path"])
-                if key in merged:row["id"]=merged[key]["id"]
+                if key in merged:
+                    row["id"]=merged[key]["id"]
+                    if row["text"]!=merged[key]["text"]:changed.append(row)
+                else:
+                    created+=1;changed.append(row)
                 merged[key]=row
             if len(merged)>MAX_FILES or len({k[0] for k in merged})>MAX_COLLECTIONS:raise ValueError("Nexus storage limit: 40 files and 8 collections.")
             if sum(len(chunks(r)) for r in merged.values())>MAX_CHUNKS:raise ValueError("Nexus storage limit: 500 source chunks.")
-            db.executemany("INSERT INTO nexus_files VALUES (?,?,?,?) ON CONFLICT(collection,path) DO UPDATE SET text=excluded.text",[(r["id"],r["collection"],r["path"],r["text"]) for r in prepared])
-            self.invalidate(db)
-        return {"imported":len(prepared),"collection":collection,"files":[{"id":r["id"],"path":r["path"],"chunks":len(chunks(r))} for r in prepared]}
+            db.executemany("INSERT INTO nexus_files VALUES (?,?,?,?) ON CONFLICT(collection,path) DO UPDATE SET text=excluded.text",[(r["id"],r["collection"],r["path"],r["text"]) for r in changed])
+            if changed:self.invalidate(db,[r["id"] for r in changed])
+        return {"changed":len(changed),"created":created,"unchanged":len(prepared)-len(changed),"imported":len(prepared),"collection":collection,"files":[{"id":r["id"],"path":r["path"],"chunks":len(chunks(r))} for r in prepared]}
     def delete(self,payload):
         file_id=payload.get("id")
         if not isinstance(file_id,str) or not re.fullmatch(r"nexus-[a-f0-9]{32}",file_id):raise ValueError("Invalid source ID.")
         with self.connect() as db:
             if db.execute("DELETE FROM nexus_files WHERE id=?",(file_id,)).rowcount!=1:raise ValueError("Source not found.")
-            self.invalidate(db)
+            self.invalidate(db,[file_id])
         return {"deleted":True}
     def summary(self):
         rows=self.rows();files=[]
@@ -218,13 +230,50 @@ class NexusStore:
             files.append({k:r[k] for k in ("id","collection","path")} | {"lines":len(r["text"].splitlines()),"chunks":len(chunks(r)),**details})
         with self.connect() as db:
             indexes=[dict(zip(("model","dimensions","chunks","bytes"),r)) for r in db.execute("SELECT model,dims,count,length(vectors) FROM vector_indexes ORDER BY touched DESC")]
-        return {"files":files,"collections":sorted({r["collection"] for r in rows}),"indexes":indexes,"limits":{"files":MAX_FILES,"collections":MAX_COLLECTIONS,"chunks":MAX_CHUNKS}}
+            chunk_count,chunk_bytes=db.execute("SELECT count(*),coalesce(sum(length(vector)),0) FROM cortex_vectors").fetchone()
+        return {"incremental":{"entries":chunk_count,"bytes":chunk_bytes,"limit_bytes":MAX_CHUNK_CACHE_BYTES},"files":files,"collections":sorted({r["collection"] for r in rows}),"indexes":indexes,"limits":{"files":MAX_FILES,"collections":MAX_COLLECTIONS,"chunks":MAX_CHUNKS}}
     def inspect(self,collection):
         rows=self.rows(collection_name(collection))
         edges,unresolved=dependency_edges(rows)
         return {"collection":collection,"files":[{**{k:r[k] for k in ("id","path")},"lines":len(r["text"].splitlines()),**inspect_source(r["path"],r["text"]),"chunks":[{"id":p.citation,"title":p.title,"text":p.text} for p in chunks(r)]} for r in rows],"edges":edges,"unresolved":unresolved}
     def passages(self,collection=None):
         return [p for row in self.rows(collection) for p in chunks(row)]
+    @staticmethod
+    def passage_key(model,digest,p):
+        return sha256(json.dumps(["cortex-v1",model,digest,p.source_id,p.title,p.text],ensure_ascii=False).encode()).hexdigest()
+    def read_chunk_vectors(self,model,digest,passages):
+        found={}
+        with self.connect() as db:
+            for i,p in enumerate(passages):
+                if not p.source_id.startswith("nexus-"):continue
+                key=self.passage_key(model,digest,p)
+                row=db.execute("SELECT dims,vector FROM cortex_vectors WHERE cache_key=? AND source_id=?",(key,p.source_id)).fetchone()
+                if row is None:continue
+                dims,blob=row
+                try:
+                    if not 1<=dims<=4096 or len(blob)!=dims*8:raise ValueError()
+                    v=struct.unpack("<"+"d"*dims,blob)
+                    if not all(math.isfinite(x) for x in v) or abs(sum(x*x for x in v)-1)>1e-5:raise ValueError()
+                except (ValueError,TypeError,struct.error):
+                    db.execute("DELETE FROM cortex_vectors WHERE cache_key=?",(key,));continue
+                found[i]=v
+                db.execute("UPDATE cortex_vectors SET touched=? WHERE cache_key=?",(time.time(),key))
+        return found
+    def put_chunk_vectors(self,model,digest,passages,vectors,epoch):
+        if not digest:return False
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT epoch FROM nexus_meta WHERE id=1").fetchone()[0]!=epoch:return False
+            source_ids={r[0] for r in db.execute("SELECT id FROM nexus_files")}
+            for p,v in zip(passages,vectors):
+                if p.source_id not in source_ids:continue
+                v=normalize(v);blob=struct.pack("<"+"d"*len(v),*v)
+                db.execute("INSERT OR REPLACE INTO cortex_vectors VALUES (?,?,?,?,?)",(self.passage_key(model,digest,p),p.source_id,len(v),blob,time.time()))
+            while True:
+                count,size=db.execute("SELECT count(*),coalesce(sum(length(vector)),0) FROM cortex_vectors").fetchone()
+                if count<=MAX_CHUNK_CACHE_ENTRIES and size<=MAX_CHUNK_CACHE_BYTES:break
+                db.execute("DELETE FROM cortex_vectors WHERE cache_key=(SELECT cache_key FROM cortex_vectors ORDER BY touched,cache_key LIMIT 1)")
+        return True
     @staticmethod
     def key(model,digest,corpus):
         return sha256(json.dumps(["forge-vector-v1",model,digest,corpus]).encode()).hexdigest()

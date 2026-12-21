@@ -23,6 +23,17 @@ def main():
                 expect(page.get_by_text("3 source files imported locally.")).to_be_visible()
                 page.get_by_role("button",name="Search collection").click()
                 expect(page.get_by_text("Collection retrieval completed locally.")).to_be_visible()
+                page.get_by_role("link",name="Cortex",exact=True).click()
+                expect(page.get_by_role("heading",name="Cortex Workspace")).to_be_visible()
+                page.get_by_role("button",name="Inspect app/policy.py",exact=True).click()
+                page.get_by_role("button",name="Load for change analysis").click()
+                expect(page.get_by_label("Proposed source")).not_to_have_value("")
+                page.get_by_label("Proposed source").fill("def check_access(actor, record): return False")
+                page.get_by_role("button",name="Analyze proposed change").click()
+                expect(page.get_by_text("Impact analysis complete. No source changed.")).to_be_visible()
+                page.get_by_label("Cortex question").fill("tenant access")
+                page.get_by_role("button",name="Ask selected collections").click()
+                expect(page.get_by_text("Scoped response completed locally.")).to_be_visible()
                 page.get_by_role("link",name="Workflows").click()
                 page.get_by_role("button",name="Execute workflow").click()
                 expect(page.get_by_text("Workflow completed locally.")).to_be_visible()
@@ -33,7 +44,7 @@ def main():
                 expect(page.get_by_text("Response completed locally.")).to_be_visible()
                 for w,h in [(320,568),(390,844),(768,1024)]:
                     page.set_viewport_size({"width":w,"height":h})
-                    for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
+                    for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("cortex","Cortex Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
                         page.goto(base+"#"+route)
                         expect(page.get_by_role("heading",name=heading,exact=True)).to_be_visible()
                         # Wait for the hashchange and WebKit's viewport resize layout to settle.
@@ -66,7 +77,7 @@ def main():
                     fresh.close()
                 assert not failures,failures
                 browser.close()
-                print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 24 responsive page checks passed",flush=True)
+                print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 27 responsive page checks passed",flush=True)
         finally:
             server.shutdown();server.server_close();worker.join()
 if __name__=="__main__":main()

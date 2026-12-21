@@ -81,24 +81,51 @@ def run():
         page.get_by_role("button",name="Run model benchmark").click()
         expect(page.get_by_text("Benchmark completed.")).to_be_visible()
         expect(page.get_by_role("heading",name="Measured comparison")).to_be_visible()
+        # Exercise Cortex with two known local collections, preserving the original source.
+        seed=page.request.post(base+"/api/nexus/import",headers={"Origin":base},data={"collection":"second-manual","files":[{"path":"manual.md","text":"Cobalt penguin tenant operations manual. Tenant checks are mandatory."}]})
+        assert seed.ok
+        page.get_by_role("link",name="Cortex",exact=True).click()
+        expect(page.get_by_role("heading",name="Cortex Workspace")).to_be_visible()
+        page.get_by_role("button",name="Inspect app/policy.py",exact=True).click()
+        page.get_by_role("button",name="Load for change analysis").click()
+        expect(page.get_by_label("Proposed source")).to_have_value("def can_access(actor, record):\n    return actor[\"tenant\"] == record[\"tenant\"]\n")
+        page.get_by_label("Proposed source").fill("def verify(actor, record): return False")
+        page.get_by_role("button",name="Analyze proposed change").click()
+        expect(page.get_by_text("Impact analysis complete. No source changed.")).to_be_visible()
+        expect(page.get_by_role("heading",name="Potential impact")).to_be_visible()
+        expect(page.get_by_text("app/service.py",exact=True).last).to_be_visible()
+        with page.expect_download() as download:
+            page.get_by_role("button",name="Export impact report").click()
+        report=download.value
+        assert report.suggested_filename=="forge-cortex-impact.txt"
+        assert "No proposed changes were applied." in Path(report.path()).read_text()
+        page.get_by_label("Include second-manual").check()
+        page.get_by_label("Cortex question").fill("Cobalt penguin tenant operations manual")
+        page.get_by_role("button",name="Ask selected collections").click()
+        expect(page.get_by_text("Scoped response completed locally.")).to_be_visible()
+        expect(page.get_by_role("heading",name="Grounded answer")).to_be_visible()
+        page.get_by_role("button",name="Refresh local metrics").click()
+        expect(page.get_by_text("Local metrics refreshed.")).to_be_visible()
+        page.get_by_role("link",name="Nexus",exact=True).click()
+        page.locator(".source-list").get_by_role("button",name="app/policy.py").click()
         page.get_by_role("button",name="Remove selected file").click()
         expect(page.get_by_text("Source removed; cached indexes invalidated.")).to_be_visible()
-        print("Desktop: all seven modules, interactive workflow, source import/inspect/search/benchmark/delete passed")
+        print("Desktop: all eight modules, interactive workflow, source import/inspect/search/benchmark/delete passed")
         for width,height in [(320,568),(375,667),(390,844),(430,932),(768,1024),(1024,768)]:
             mobile=browser.new_page(viewport={"width":width,"height":height},is_mobile=width<690,has_touch=width<690)
             mobile.on("pageerror",lambda exc:errors.append(str(exc)))
-            for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
+            for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("cortex","Cortex Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
                 mobile.goto(base+"#"+route)
                 expect(mobile.get_by_role("heading",name=heading,exact=True)).to_be_visible()
                 assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth"),(width,route)
-                assert mobile.locator(".nav-link").count()==7
+                assert mobile.locator(".nav-link").count()==8
             if width==390:
                 mobile.goto(base+"#retrieval")
                 mobile.get_by_role("button",name="Run retrieval").click()
                 expect(mobile.get_by_text("Retrieval completed locally.")).to_be_visible()
                 if os.getenv("STUDIO_SCREENSHOTS"): mobile.screenshot(path=str(Path(os.environ["STUDIO_SCREENSHOTS"])/"forge-mobile.png"),full_page=False)
             mobile.close()
-            print(f"Responsive: {width}×{height}, all 7 modules fit")
+            print(f"Responsive: {width}×{height}, all 8 modules fit")
         assert not errors,errors
         browser.close();server.shutdown();server.server_close();worker.join()
 if __name__=="__main__": run()

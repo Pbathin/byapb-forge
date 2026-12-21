@@ -46,3 +46,7 @@ Opt-in model inference uses loopback-only endpoints; disable Ollama cloud at dae
 
 ## Nexus source intelligence and cache
 Nexus only accepts explicitly staged browser-provided text/PDF bytes; paths are validated metadata, never opened on the server. Code is parsed, never executed. Secret filters are heuristic, not a guarantee. PDF extraction is an optional fixed worker with time and size limits; use trusted PDFs. Learned vectors and imported source are stored in local plaintext SQLite. Mutations clear persisted indexes; no secure erasure is promised. See [Nexus limits](NEXUS.md).
+
+## Cortex v0.6.0
+
+Impact analysis uses verified baseline hashes, bounded text and static relationships. It never executes or applies proposed source. Multi-collection retrieval accepts only one to three distinct existing collections. Prior turns are untrusted transient context. Report downloads are explicit plaintext exports; inspect for confidentiality before sharing. The bounded per-source vector cache stores only embeddings and source identifiers; changed/deleted source entries are removed transactionally. Whole-index invalidation and epoch checks prevent stale writes. Explicit clear clears both caches. The model monitor uses a fixed loopback endpoint only after opt-in; no cloud services or telemetry. See [CORTEX.md](CORTEX.md) for limitations.

@@ -21,6 +21,17 @@ def main():
         again=reopened.retrieve(q)
         assert again["index_storage"]=="persistent reuse" and again["selected"][0]["id"]==r["selected"][0]["id"]
         print(json.dumps({"live_scoped_retrieval":again["selected"][0]["title"],"persistent_restart":again["index_storage"],"dimensions":reopened.nexus.summary()["indexes"][0]["dimensions"],"stored_bytes":reopened.nexus.summary()["indexes"][0]["bytes"]}),flush=True)
+        base=reopened.cortex_source({"collection":"synthetic","path":"app/policy.py"})
+        impact=reopened.cortex_impact({"collection":"synthetic","path":"app/policy.py","base_digest":base["digest"],"proposed":"def allow_tenant(actor, record): return False","chat":"qwen2.5:0.5b-instruct-q4_K_M"})
+        assert impact["affected"] and impact["ai_summary"]["mode"] in ("generated","extractive")
+        assert reopened.cortex_source({"collection":"synthetic","path":"app/policy.py"})["digest"]==base["digest"]
+        print(json.dumps({"impact_review_mode":impact["ai_summary"]["mode"],"affected":impact["affected"]}),flush=True)
+        reopened.nexus_import({"collection":"synthetic","files":[{"path":"app/policy.py","text":"def allow_tenant(actor, record): return actor['tenant'] == record['tenant'] and record['active']"}]})
+        partial=Studio(db,True).retrieve(q)
+        assert partial["index_storage"]=="incremental reuse" and partial["reused_passages"]>0 and partial["embedded_passages"]>0
+        print(json.dumps({"incremental_index":partial["index_storage"],"reused_passages":partial["reused_passages"],"embedded_passages":partial["embedded_passages"]}),flush=True)
+        runtime=reopened.cortex_runtime();assert runtime["connected"]
+        print(json.dumps({"running_model_count":len(runtime["models"]),"reusable_vectors":runtime["incremental"]["entries"]}),flush=True)
         report=reopened.benchmark({"models":models})
         assert len(report["reports"])==4 and all("error" not in row for row in report["reports"])
         for row in report["reports"]:

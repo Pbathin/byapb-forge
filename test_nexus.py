@@ -173,8 +173,122 @@ class NexusHTTP(unittest.TestCase):
     def test_path_policy_http(self):
         with self.assertRaises(HTTPError) as cm:self.post("/api/nexus/import",{"collection":"sample","files":[{"path":"../../x.py","text":"test"}]})
         self.assertEqual(cm.exception.code,400)
+    def test_cortex_api(self):
+        self.post("/api/nexus/import",{"collection":"sample","files":FILES})
+        base=self.post("/api/cortex/source",{"collection":"sample","path":"app/policy.py"})
+        r=self.post("/api/cortex/impact",{"collection":"sample","path":"app/policy.py","base_digest":base["digest"],"proposed":"def another(): pass"})
+        self.assertEqual(r["affected"][0]["path"],"app/service.py")
+        self.assertEqual(self.post("/api/cortex/graph",{"collection":"sample"})["nodes"][0]["path"],"README.md")
+        self.assertFalse(json.load(urlopen(self.base+"/api/cortex/runtime"))["enabled"])
+    def test_cortex_cross_origin(self):
+        with self.assertRaises(HTTPError) as cm:self.post("/api/cortex/source",{"collection":"sample","path":"app/policy.py"},"https://evil.test")
+        self.assertEqual(cm.exception.code,403)
     def test_static_allowlist(self):
         with self.assertRaises(HTTPError) as cm:urlopen(self.base+"/nexus_engine.py")
         self.assertEqual(cm.exception.code,404)
+
+class CortexTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.db=Path(self.tmp.name)/"cortex.sqlite";self.s=Studio(self.db)
+        self.s.nexus_import({"collection":"architecture","files":FILES+[{"path":"app/entry.py","text":"from .service import get_record\ndef run(): return get_record(None, None)"}]})
+        self.s.nexus_import({"collection":"manual","files":[{"path":"notes.md","text":"Cobalt penguin release manual. Tenant validation is mandatory."}]})
+        self.s.nexus_import({"collection":"excluded","files":[{"path":"hidden-notes.md","text":"Violet dragon release token reference."}]})
+    def tearDown(self):self.tmp.cleanup()
+    def report(self,proposed):
+        baseline=self.s.cortex_source({"collection":"architecture","path":"app/policy.py"})
+        return self.s.cortex_impact({"collection":"architecture","path":"app/policy.py","base_digest":baseline["digest"],"proposed":proposed})
+    def test_static_transitive_impact(self):
+        r=self.report("def verify(actor, record): return False")
+        self.assertEqual([x["path"] for x in r["affected"]],["app/service.py","app/entry.py"])
+        self.assertEqual([x["distance"] for x in r["affected"]],[1,2])
+        self.assertEqual([x["name"] for x in r["removed_symbols"]],["can_access"])
+        self.assertEqual([x["name"] for x in r["added_symbols"]],["verify"])
+        self.assertTrue(r["changed"]);self.assertNotIn("verify",self.s.cortex_source({"collection":"architecture","path":"app/policy.py"})["text"])
+    def test_noop_report(self):
+        self.assertFalse(self.report(FILES[1]["text"])["changed"])
+        self.assertEqual(self.report(FILES[1]["text"])["affected"],[])
+    def test_proposal_digest_conflict(self):
+        with self.assertRaisesRegex(ValueError,"Indexed source changed"):
+            self.s.cortex_impact({"collection":"architecture","path":"app/policy.py","base_digest":"stale","proposed":"def replacement(): pass"})
+    def test_proposal_secret_rejected(self):
+        with self.assertRaises(ValueError):self.report("password = 'not-a-real-password-1234'")
+    def test_graph_nodes_and_edges(self):
+        g=self.s.cortex_graph({"collection":"architecture"})
+        self.assertEqual(len(g["nodes"]),4);self.assertEqual(len(g["edges"]),2)
+        self.assertTrue(all(x["path"]!="notes.md" for x in g["nodes"]))
+    def test_graph_unknown_collection(self):
+        with self.assertRaises(ValueError):self.s.cortex_graph({"collection":"absent"})
+    def test_multiscope_exact(self):
+        r=self.s.retrieve({"query":"tenant validation mandatory cobalt penguin","scope":["architecture","manual"],"limit":5})
+        titles=[x["title"] for x in r["selected"]]
+        self.assertTrue(any("notes.md" in t for t in titles))
+        ids={p.citation for p in self.s.passages(["architecture","manual"])}
+        self.assertTrue(all(x["id"] in ids for x in r["selected"]))
+    def test_scope_validation(self):
+        for scope in ([],["architecture","architecture"],["architecture","manual","excluded","more"],["missing"],["../x"],[4]):
+            with self.subTest(scope=scope):
+                with self.assertRaises(ValueError):self.s.passages(scope)
+    def test_multiscope_excludes_other_collections(self):
+        self.assertEqual(self.s.retrieve({"query":"Violet dragon release token","scope":["architecture","manual"]})["mode"],"abstain")
+    def test_stream_multiscope(self):
+        events=list(self.s.chat_events({"query":"Cobalt penguin release manual","scope":["architecture","manual"],"history":[]}))
+        self.assertEqual(events[-1]["type"],"final");self.assertIn("notes.md",events[-1]["result"]["selected"][0]["title"])
+    def test_noop_reimport_preserves_epoch(self):
+        epoch=self.s.nexus.epoch()
+        r=self.s.nexus_import({"collection":"architecture","files":FILES})
+        self.assertEqual((r["changed"],r["unchanged"],r["created"]),(0,3,0));self.assertEqual(self.s.nexus.epoch(),epoch)
+    def test_incremental_reuse_after_update_and_restart(self):
+        calls=[]
+        def embed(texts):calls.extend(texts);return feature_embeddings(texts)
+        self.s.allow_ollama=True
+        with patch("studio_core.require_model",return_value={"name":"test","digest":"abc"}),patch("studio_core.ollama_embeddings",return_value=embed):
+            passages=self.s.passages("nexus:architecture")
+            initial=self.s.semantic_index(passages,"test",.55)
+            self.assertEqual(initial.embedded_passages,len(passages))
+            self.s.nexus_import({"collection":"architecture","files":[{"path":"app/policy.py","text":"def can_access(actor, record): return False"}]})
+            again=Studio(self.db,True);calls.clear()
+            p=again.passages("nexus:architecture");changed=again.semantic_index(p,"test",.55)
+            self.assertEqual(changed.storage,"incremental reuse");self.assertGreater(changed.reused_passages,0)
+            self.assertEqual(len(calls),changed.embedded_passages);self.assertLess(len(calls),len(p))
+            self.assertTrue(all("policy.py" in x for x in calls))
+    def test_delete_erases_removed_source_vectors(self):
+        self.s.allow_ollama=True
+        with patch("studio_core.require_model",return_value={"name":"test","digest":"abc"}),patch("studio_core.ollama_embeddings",return_value=feature_embeddings):
+            self.s.semantic_index(self.s.passages("nexus:architecture"),"test",.55)
+        id_=next(r["id"] for r in self.s.nexus.rows("architecture") if r["path"]=="app/policy.py")
+        self.s.nexus_delete({"id":id_})
+        with self.s.nexus.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM cortex_vectors WHERE source_id=?",(id_,)).fetchone()[0],0)
+        self.assertGreater(self.s.nexus.summary()["incremental"]["entries"],0)
+        self.s.clear_vectors();self.assertEqual(self.s.nexus.summary()["incremental"]["entries"],0)
+    def test_stale_vector_store_rejected(self):
+        p=self.s.passages("nexus:architecture");epoch=self.s.nexus.epoch()
+        self.s.clear_vectors()
+        self.assertFalse(self.s.nexus.put_chunk_vectors("test","digest",p,feature_embeddings([x.text for x in p]),epoch))
+    def test_corrupt_chunk_vector_removed(self):
+        p=self.s.passages("nexus:architecture")
+        self.s.nexus.put_chunk_vectors("test","digest",p,feature_embeddings([x.text for x in p]),self.s.nexus.epoch())
+        with self.s.nexus.connect() as db:db.execute("UPDATE cortex_vectors SET vector=?",(b"bad",))
+        self.assertEqual(self.s.nexus.read_chunk_vectors("test","digest",p),{})
+    def test_disabled_monitor_does_not_contact_runtime(self):
+        with patch("studio_core.running_models") as call:
+            r=self.s.cortex_runtime();self.assertFalse(r["enabled"]);call.assert_not_called()
+    def test_enabled_monitor(self):
+        self.s.allow_ollama=True
+        with patch("studio_core.running_models",return_value=[{"name":"test","size":123,"size_vram":0,"context_length":2048}]):
+            r=self.s.cortex_runtime();self.assertTrue(r["connected"]);self.assertEqual(r["models"][0]["size"],123)
+    def test_ai_impact_disabled(self):
+        baseline=self.s.cortex_source({"collection":"architecture","path":"app/policy.py"})
+        with self.assertRaisesRegex(ValueError,"disabled"):
+            self.s.cortex_impact({"collection":"architecture","path":"app/policy.py","base_digest":baseline["digest"],"proposed":"def replacement(): pass","chat":"test"})
+    def test_ai_impact_uses_bounded_findings_only(self):
+        self.s.allow_ollama=True
+        baseline=self.s.cortex_source({"collection":"architecture","path":"app/policy.py"})
+        def events(result,question,model):
+            self.assertNotIn("unique_marker_raw_proposed",json.dumps(result))
+            yield {"type":"final","result":{**result,"mode":"generated","answer":"Review dependent sources."}}
+        with patch("studio_core.require_model"),patch("studio_core.grounded_events",side_effect=events):
+            report=self.s.cortex_impact({"collection":"architecture","path":"app/policy.py","base_digest":baseline["digest"],"proposed":"# unique_marker_raw_proposed\ndef replacement(): pass","chat":"test"})
+            self.assertEqual(report["ai_summary"]["mode"],"generated")
 
 if __name__=="__main__":unittest.main()

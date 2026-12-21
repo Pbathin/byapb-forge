@@ -1,8 +1,10 @@
 # BYAPB Forge
 
+**New in v0.6.0 — Cortex:** [local architecture explorer, change impact analysis, cross-collection conversation, incremental embeddings and engineering reports](CORTEX.md).
+
 ## New · Nexus Intelligence Studio
 
-**Forge v0.5.0** adds a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
+**Forge v0.6.0** adds a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
 
 ```sh
 python studio_server.py

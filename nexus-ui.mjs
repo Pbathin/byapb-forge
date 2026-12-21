@@ -57,11 +57,11 @@ export function nexusLab(resultView){
   const clearStage=button('Clear selection',()=>{staged=[];drawStage();},'button subtle');
   const importButton=button('Import staged files →',()=>action(importButton,importStatus,async()=>{
     const response=await api(staged[0]?.pdf?'nexus/pdf':'nexus/import',{collection:collection.value,files:staged});
-    staged=[];drawStage();await loadState(response.collection);await loadCollection();importStatus.replaceChildren(alert(response.imported+' source files imported locally.','success'));
+    staged=[];drawStage();await loadState(response.collection);await loadCollection();importStatus.replaceChildren(alert(response.imported+' source files imported locally.'+(response.unchanged?' '+response.unchanged+' unchanged; retained existing indexes.':''),'success'));
   }).finally(()=>{importButton.disabled=!staged.length;}),'button primary',{disabled:true});
   function drawCache(){
-    cacheBox.replaceChildren(el('div',{class:'metrics metrics-three'},metric('Persistent indexes',state.indexes.length),metric('Stored vector data',(state.indexes.reduce((n,x)=>n+x.bytes,0)/1024).toFixed(1)+' KB'),metric('Cache limit','24 MB')),
-      state.indexes.length?table(['Model','Dimensions','Passages','Bytes'],state.indexes.map(x=>[x.model,x.dimensions,x.chunks,x.bytes])):empty('No learned indexes yet. Select a local embedding model and run retrieval.'));
+    cacheBox.replaceChildren(el('div',{class:'metrics metrics-three'},metric('Persistent indexes',state.indexes.length),metric('Stored vector data',(state.indexes.reduce((n,x)=>n+x.bytes,0)/1024).toFixed(1)+' KB'),metric('Whole index limit','24 MB')),
+      text('Incremental reusable source vectors: '+(state.incremental?.entries||0)+' · up to 12 MB.'),state.indexes.length?table(['Model','Dimensions','Passages','Bytes'],state.indexes.map(x=>[x.model,x.dimensions,x.chunks,x.bytes])):empty('No learned indexes yet. Select a local embedding model and run retrieval.'));
   }
   async function loadState(preferred=''){
     state=await api('nexus/status');const prev=preferred||collectionPicker.value;

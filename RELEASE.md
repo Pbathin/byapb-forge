@@ -1,6 +1,6 @@
-# Forge VIII — Release readiness
+# Forge IX — v1.0 release
 
-**Candidate:** `1.0.0-rc.1` (prepared for review, not a stable release or deployment)
+**Version:** `1.0.0` — first stable local-first engineering toolkit release. Source-only; no deployment.
 
 ## Release gates
 
@@ -55,7 +55,9 @@ Enable Ollama only with installed and verified offline models. The optional live
 
 - [Standard and actual local-model CI](https://github.com/Pbathin/byapb-forge/actions/runs/50823152968), commit `42d33bb`: success; live Atlas real-source indexing, retrieval, persistence and incremental update.
 - [Linux and Windows portability](https://github.com/Pbathin/byapb-forge/actions/runs/50824940712), commit `e6f7496`: success; public-source smoke, Python and Node tests, CLI diagnostics. The Windows cleanup failure was resolved by deterministically closing SQLite transaction connections.
-- 184 local unit tests passed (153 Python and 31 Node). Release metrics describe the specific tested revisions; check the latest CI for later changes.
+- 184 unit tests passed at the final candidate (153 Python and 31 Node). The v1.0 suite passed 186 local unit tests (155 Python and 31 Node), including two new launcher/version integrity tests. The v1.0 public-source smoke ranked the expected file first for all three queries; source integrity, restart persistence and both access-rejection checks passed. Check exact release commit CI for hosted runner results.
+
+- [Final candidate browser CI](https://github.com/Pbathin/byapb-forge/actions/runs/50825396870) and [portability CI](https://github.com/Pbathin/byapb-forge/actions/runs/50825473316), commit `228de5b`: success. Chromium, Firefox and WebKit engine testing and Ubuntu/Windows runners do not replace physical-device or native Safari testing.
 
 ### Change summary
 
@@ -63,7 +65,8 @@ Enable Ollama only with installed and verified offline models. The optional live
 - Long embedding input segmentation with conservative UTF-8 byte budget, normalized pooling, no silent truncation and versioned cache keys.
 - Cross-platform CLI version and JSON doctor; reproducible real-source smoke and actual browser capture command.
 - Deterministic SQLite connection cleanup, collection-checkbox layout safety and geometry regression tests.
-- Release candidate documentation and explicit release gates.
+- Consistent version across Python CLI, package metadata and UI; expanded offline readiness checks and regression tests.
+- Release documentation and explicit release gates.
 - No hosted service, paid API, paid runner or deployment.
 
-Do not publish a release tag until standard, live-model, browser and Windows checks have succeeded. The app is a trusted-local development reference, not a production multi-tenant platform.
+The stable tag describes a tested source release; it is not a security certification or a hosted deployment. Physical laptop/phone and native Safari verification require suitable real hardware. The app is a trusted-local development reference, not a production multi-tenant platform.

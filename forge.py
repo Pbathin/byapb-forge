@@ -9,10 +9,10 @@ import sqlite3
 import webbrowser
 
 ROOT=Path(__file__).resolve().parent
-VERSION="1.0.0-rc.1"
+VERSION="1.0.0"
 
 def doctor():
-    expected=("studio_server.py","studio_core.py","studio.html","studio.css","studio-app.mjs","atlas-ui.mjs","atlas_engine.py","nexus_engine.py","forge_rag.py","forge_vectors.py","forge_corpus.json","neural-ui.mjs","cortex-ui.mjs","nexus-ui.mjs","workflow-graph.mjs","studio-components.mjs")
+    expected=("studio_server.py","studio_core.py","studio.html","studio.css","studio-app.mjs","atlas-ui.mjs","atlas_engine.py","nexus_engine.py","forge_rag.py","forge_vectors.py","forge_corpus.json","neural-ui.mjs","cortex-ui.mjs","nexus-ui.mjs","workflow-graph.mjs","studio-components.mjs","neural_engine.py","cortex_engine.py","cortex-graph.mjs","evaluate_hybrid.py","retrieval_cases.json","nexus_pdf.py")
     missing=[name for name in expected if not (ROOT/name).is_file()]
     return {"version":VERSION,"python":sys.version.split()[0],"supported_python":sys.version_info>=(3,11),
             "sqlite":sqlite3.sqlite_version,"pdf_optional":importlib.util.find_spec("pypdf") is not None,

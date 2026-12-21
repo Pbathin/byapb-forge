@@ -3,11 +3,34 @@ import json
 from pathlib import Path
 import tempfile
 import threading
+import subprocess
+import sys
+from unittest.mock import patch
+import forge
 import unittest
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from studio_core import Studio
 from studio_server import make_server
+
+class ReleaseTests(unittest.TestCase):
+    def test_release_version_consistent(self):
+        root=Path(forge.__file__).resolve().parent
+        version=forge.VERSION
+        self.assertEqual(json.loads((root/"package.json").read_text(encoding="utf-8"))["version"],version)
+        self.assertIn("'v"+version+"'",(root/"studio-app.mjs").read_text(encoding="utf-8"))
+        self.assertEqual(subprocess.check_output([sys.executable,str(root/"forge.py"),"--version"],text=True).strip(),"Forge "+version)
+        self.assertEqual(forge.doctor()["version"],version)
+
+    def test_doctor_rejects_missing_runtime_modules(self):
+        root=Path(forge.__file__).resolve().parent
+        expected=("neural_engine.py","cortex_engine.py","cortex-graph.mjs","evaluate_hybrid.py","retrieval_cases.json","nexus_pdf.py")
+        self.assertTrue(forge.doctor()["ready"])
+        original=Path.is_file
+        for name in expected:
+            with self.subTest(name=name), patch.object(Path,"is_file",lambda p: False if p==root/name else original(p)):
+                self.assertIn(name,forge.doctor()["missing_files"])
+                self.assertFalse(forge.doctor()["ready"])
 
 class StudioTests(unittest.TestCase):
     def setUp(self):

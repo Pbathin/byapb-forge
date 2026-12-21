@@ -156,6 +156,13 @@ def run():
                 expect(mobile.get_by_role("heading",name=heading,exact=True)).to_be_visible()
                 assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth"),(width,route)
                 assert mobile.locator(".nav-link").count()==9
+                if route=="atlas":
+                    expect(mobile.get_by_role("button",name="Open project Atlas browser project")).to_be_visible()
+                    mobile.get_by_role("button",name="Open project Atlas browser project").click()
+                    assert mobile.locator(".cortex-scope").evaluate_all("""rows => rows.length>0 && rows.every(row => {
+                        const c=row.querySelector("input").getBoundingClientRect(), s=row.querySelector("span").getBoundingClientRect();
+                        return c.width>=17 && c.width<=19 && s.width>=65 && c.right<s.left && row.getBoundingClientRect().height<100;
+                    })"""), (width,"collection checkbox label geometry")
             if width==390:
                 mobile.goto(base+"#retrieval")
                 mobile.get_by_role("button",name="Run retrieval").click()

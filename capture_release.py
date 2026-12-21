@@ -48,6 +48,10 @@ def main():
                         page.goto(base + "/#atlas")
                         expect(page.get_by_role("heading", name="Atlas Workspace")).to_be_visible()
                         page.get_by_role("button", name="Open project Forge source intelligence").click()
+                        assert page.locator(".cortex-scope").evaluate_all("""rows => rows.length>0 && rows.every(row => {
+                            const c=row.querySelector("input").getBoundingClientRect(), s=row.querySelector("span").getBoundingClientRect();
+                            return c.width>=17 && c.width<=19 && s.width>=80 && c.right<s.left && row.getBoundingClientRect().height<100;
+                        })"""), "Collection control/label layout"
                         page.evaluate("window.scrollTo(0,0)")
                         page.screenshot(path=str(args.output / f"atlas-{label}.png"), animations="disabled")
                         page.get_by_label("Project graph collection").select_option("forge-public")
@@ -56,13 +60,13 @@ def main():
                         page.get_by_role("button", name="Inspect forge_vectors.py", exact=True).click()
                         page.get_by_role("button", name="Inspect indexed source").click()
                         expect(page.get_by_role("heading", name="Indexed source")).to_be_visible()
-                        page.get_by_role("heading", name="Project architecture").scroll_into_view_if_needed()
+                        page.locator(".atlas-graph-wrap").evaluate("(e) => {window.scrollTo({top:e.getBoundingClientRect().top+scrollY-85,behavior:'instant'})}")
                         page.screenshot(path=str(args.output / f"architecture-{label}.png"), animations="disabled")
                         page.get_by_label("Project question").fill("feature_vector signed feature hashing trigrams")
                         page.get_by_role("button", name="Search project evidence").click()
                         expect(page.get_by_text("Project retrieval completed locally.")).to_be_visible()
                         expect(page.get_by_role("heading", name="Grounded answer")).to_be_visible()
-                        page.get_by_role("heading", name="Grounded answer").scroll_into_view_if_needed()
+                        page.get_by_role("heading", name="Grounded answer").evaluate("(e) => {window.scrollTo({top:e.getBoundingClientRect().top+scrollY-85,behavior:'instant'})}")
                         page.screenshot(path=str(args.output / f"evidence-{label}.png"), animations="disabled")
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
                         assert not failures, failures

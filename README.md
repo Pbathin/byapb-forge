@@ -140,7 +140,7 @@ Three answerable questions still miss in the hybrid baseline. These figures are 
 
 ### Release candidate status
 
-See [release readiness and exact verification commands](RELEASE.md). The prior Atlas commit passed standard browser CI, but the live-model real-source test encountered an HTTP 400. The correction and new release candidate must pass fresh CI, live-model and Windows verification before a stable tag is created. Actual browser screenshots can be captured with `python capture_release.py --output screenshots` after installing optional Playwright Chromium; no synthetic previews are represented as actual screenshots.
+See [release readiness and exact verification commands](RELEASE.md). The release candidate embedding correction passed [standard and live-model CI](https://github.com/Pbathin/byapb-forge/actions/runs/50823152968). The subsequent SQLite transaction-lifecycle correction passed [Ubuntu and Windows portability tests](https://github.com/Pbathin/byapb-forge/actions/runs/50824940712). The candidate remains subject to final review and the latest verification run before creating a stable tag. Actual browser screenshots can be captured with `python capture_release.py --output screenshots` after installing optional Playwright Chromium; no synthetic previews are represented as actual screenshots.
 
 ## Responsible use
 

@@ -71,3 +71,10 @@ body{overflow-x:clip}
 .atlas-workspace .panel .panel{background:#fbfdfc;box-shadow:none}
 @media(max-width:1000px){.atlas-project-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:690px){.nav{grid-template-columns:repeat(5,minmax(0,1fr))}.atlas-project-list,.atlas-graph-controls{grid-template-columns:minmax(0,1fr)}.atlas-compare-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.atlas-workspace{gap:13px}.nav-link{min-width:0;overflow-wrap:anywhere}.nav-link span:last-child{font-size:10px;overflow-wrap:anywhere}.atlas-workspace .actions>.button{flex:1 1 auto}}
+
+/* Preserve native control sizing inside full-width field containers. */
+.field input[type="checkbox"].check-control,
+.field input[type="radio"].check-control{width:18px;height:18px;min-width:18px;max-width:18px;flex:0 0 18px}
+.cortex-scope>span{min-width:0;flex:1;overflow-wrap:anywhere;line-height:1.4}
+.cortex-scope>span small{display:block;margin-top:2px}
+@media(max-width:480px){.atlas-workspace .metric strong{font-size:clamp(13px,3.8vw,18px);letter-spacing:-.3px}.atlas-workspace .metric{padding:10px 7px}}

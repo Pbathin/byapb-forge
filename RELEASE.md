@@ -45,17 +45,24 @@ For Firefox and WebKit engine checks, install those additional Playwright engine
 
 ### Local model verification
 
-Enable Ollama only with installed and verified offline models. The optional live suite uses small public test models listed in [NEURAL.md](NEURAL.md) and [NEXUS.md](NEXUS.md). No commercial inference is required. Read [ATLAS.md](ATLAS.md) for input segmentation and cache-version details. A real-model HTTP 400 occurred in the earlier Atlas run; the segmented embedding fix must pass the actual live-model check before marking it resolved.
+Enable Ollama only with installed and verified offline models. The optional live suite uses small public test models listed in [NEURAL.md](NEURAL.md) and [NEXUS.md](NEXUS.md). No commercial inference is required. Read [ATLAS.md](ATLAS.md) for input segmentation and cache-version details. A real-model HTTP 400 occurred in the earlier Atlas run; the segmented embedding fix passed the actual live-model check in [run 50823152968](https://github.com/Pbathin/byapb-forge/actions/runs/50823152968). Both tested learned embedding models retrieved the expected top source for 34 of 36 answerable synthetic questions and abstained on all 14 unanswerable questions. These are bounded tests, not production accuracy claims.
 
 ### Measured public source scenario
 
 `release_smoke.py` creates an isolated temporary database and compares two explicit snapshots of four Forge source files (the second has one synthetic annotation). It verifies three known-source questions, reports each expected rank, recognizes five static import edges, checks project persistence across restart, and rejects foreign collection and cross-origin access. No employer or private repositories are examined. The expected source is required in the top three; this is a small regression scenario, not a benchmark of real-world AI quality.
+
+### Verified release-candidate evidence
+
+- [Standard and actual local-model CI](https://github.com/Pbathin/byapb-forge/actions/runs/50823152968), commit `42d33bb`: success; live Atlas real-source indexing, retrieval, persistence and incremental update.
+- [Linux and Windows portability](https://github.com/Pbathin/byapb-forge/actions/runs/50824940712), commit `e6f7496`: success; public-source smoke, Python and Node tests, CLI diagnostics. The Windows cleanup failure was resolved by deterministically closing SQLite transaction connections.
+- 184 local unit tests passed (153 Python and 31 Node). Release metrics describe the specific tested revisions; check the latest CI for later changes.
 
 ### Change summary
 
 - Atlas workspaces and snapshot comparison retained.
 - Long embedding input segmentation with conservative UTF-8 byte budget, normalized pooling, no silent truncation and versioned cache keys.
 - Cross-platform CLI version and JSON doctor; reproducible real-source smoke and actual browser capture command.
+- Deterministic SQLite connection cleanup, collection-checkbox layout safety and geometry regression tests.
 - Release candidate documentation and explicit release gates.
 - No hosted service, paid API, paid runner or deployment.
 

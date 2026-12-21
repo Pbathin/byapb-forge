@@ -6,7 +6,7 @@ import re
 import sqlite3
 import uuid
 from cortex_engine import architecture, NOTICE
-from nexus_engine import collection_name, inspect_source, chunks, SECRET_TEXT
+from nexus_engine import collection_name, inspect_source, chunks, SECRET_TEXT, ClosingConnection
 
 MAX_PROJECTS=12
 MAX_LINKS=3
@@ -38,7 +38,7 @@ class AtlasStore:
             db.execute("CREATE TABLE IF NOT EXISTS atlas_projects (id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,archived INTEGER NOT NULL CHECK(archived IN (0,1)),revision INTEGER NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS atlas_members (project_id TEXT NOT NULL REFERENCES atlas_projects(id) ON DELETE CASCADE,collection TEXT NOT NULL,PRIMARY KEY(project_id,collection))")
     def connect(self):
-        db=sqlite3.connect(self.path,timeout=5)
+        db=sqlite3.connect(self.path,timeout=5,factory=ClosingConnection)
         db.row_factory=sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         return db

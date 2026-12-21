@@ -320,6 +320,33 @@ class CortexTests(unittest.TestCase):
             report=self.s.cortex_impact({"collection":"architecture","path":"app/policy.py","base_digest":baseline["digest"],"proposed":"# unique_marker_raw_proposed\ndef replacement(): pass","chat":"test"})
             self.assertEqual(report["ai_summary"]["mode"],"generated")
 
+class ConnectionLifecycleTests(unittest.TestCase):
+    def test_stores_close_transactions_and_release_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"database with spaces.sqlite"
+            studio=Studio(path)
+            for store in (studio,studio.nexus,studio.atlas):
+                with store.connect() as db:
+                    self.assertEqual(db.execute("SELECT 1").fetchone()[0],1)
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    db.execute("SELECT 1")
+            # Keep Python references alive during deletion: Windows must release handles.
+            path.unlink()
+            self.assertFalse(path.exists())
+
+    def test_rollback_and_close_on_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"rollback.sqlite"
+            studio=Studio(path)
+            with self.assertRaisesRegex(RuntimeError,"rollback"):
+                with studio.connect() as db:
+                    db.execute("INSERT INTO documents VALUES (?, ?, ?)",("id","test","test"))
+                    raise RuntimeError("rollback")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                db.execute("SELECT 1")
+            self.assertEqual(studio.docs(),[])
+
+
 class AtlasTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.db=Path(self.tmp.name)/"atlas.sqlite";self.s=Studio(self.db)

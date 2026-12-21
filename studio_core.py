@@ -13,7 +13,7 @@ from neural_engine import installed_models, require_model, grounded_events, vali
 from forge_rag import Passage, LexicalIndex, Match, DEFAULT_CORPUS, load_corpus, answer, ollama_generator
 from forge_vectors import HybridIndex, ollama_embeddings
 from evaluate_hybrid import metrics
-from nexus_engine import NexusStore, collection_name, safe_path
+from nexus_engine import NexusStore, collection_name, safe_path, ClosingConnection
 from cortex_engine import scopes, change_report, architecture, running_models
 from atlas_engine import AtlasStore, scoped_rows, project_passages, compare_collections
 
@@ -63,7 +63,7 @@ class Studio:
             db.execute("CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL)")
 
     def connect(self):
-        return sqlite3.connect(self.db_path, timeout=5)
+        return sqlite3.connect(self.db_path, timeout=5, factory=ClosingConnection)
 
     def docs(self):
         with self.connect() as db:

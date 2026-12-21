@@ -151,6 +151,20 @@ def dependency_edges(rows):
             else:unresolved.append({"from":row["path"],"target":target,"line":item["line"]})
     return edges[:300],unresolved[:300]
 
+class ClosingConnection(sqlite3.Connection):
+    """Commit/roll back like SQLite's standard context, then release the handle.
+
+    sqlite3.Connection's context manager normally leaves the connection open.
+    Explicit closure matters for Windows file locks and bounded local resources.
+    All Forge stores use one transaction context per connection.
+    """
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
+
+
 class NexusStore:
     def __init__(self, db_path):
         self.path=str(db_path)
@@ -160,7 +174,7 @@ class NexusStore:
             db.execute("CREATE TABLE IF NOT EXISTS nexus_meta (id INTEGER PRIMARY KEY CHECK(id=1), epoch INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO nexus_meta VALUES (1,0)")
             db.execute("CREATE TABLE IF NOT EXISTS cortex_vectors (cache_key TEXT PRIMARY KEY, source_id TEXT NOT NULL, dims INTEGER NOT NULL, vector BLOB NOT NULL, touched REAL NOT NULL)")
-    def connect(self):return sqlite3.connect(self.path,timeout=5)
+    def connect(self):return sqlite3.connect(self.path,timeout=5,factory=ClosingConnection)
     @staticmethod
     def invalidate(db, changed_sources=None):
         db.execute("DELETE FROM vector_indexes")

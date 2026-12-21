@@ -183,6 +183,20 @@ class NexusHTTP(unittest.TestCase):
     def test_cortex_cross_origin(self):
         with self.assertRaises(HTTPError) as cm:self.post("/api/cortex/source",{"collection":"sample","path":"app/policy.py"},"https://evil.test")
         self.assertEqual(cm.exception.code,403)
+    def test_atlas_api(self):
+        self.post("/api/nexus/import",{"collection":"sample","files":FILES})
+        self.post("/api/nexus/import",{"collection":"candidate","files":[{"path":"app/policy.py","text":"def another(): pass"}]})
+        p=self.post("/api/atlas/save",{"name":"HTTP project","collections":["sample","candidate"]})
+        ident={"id":p["id"],"revision":p["revision"]}
+        self.assertEqual(len(json.load(urlopen(self.base+"/api/atlas"))["projects"]),1)
+        self.assertEqual(len(self.post("/api/atlas/graph",{**ident,"collection":"sample"})["edges"]),1)
+        self.assertIn("can_access",self.post("/api/atlas/source",{**ident,"collection":"sample","path":"app/policy.py"})["text"])
+        r=self.post("/api/atlas/compare",{**ident,"baseline":"sample","candidate":"candidate"})
+        self.assertEqual(r["counts"]["changed"],1)
+        self.assertTrue(self.post("/api/atlas/retrieve",{**ident,"query":"tenant permission","scope":"sample"})["selected"])
+    def test_atlas_cross_origin(self):
+        with self.assertRaises(HTTPError) as cm:self.post("/api/atlas/save",{"name":"bad","collections":[]},"https://evil.test")
+        self.assertEqual(cm.exception.code,403)
     def test_static_allowlist(self):
         with self.assertRaises(HTTPError) as cm:urlopen(self.base+"/nexus_engine.py")
         self.assertEqual(cm.exception.code,404)
@@ -305,5 +319,106 @@ class CortexTests(unittest.TestCase):
         with patch("studio_core.require_model"),patch("studio_core.grounded_events",side_effect=events):
             report=self.s.cortex_impact({"collection":"architecture","path":"app/policy.py","base_digest":baseline["digest"],"proposed":"# unique_marker_raw_proposed\ndef replacement(): pass","chat":"test"})
             self.assertEqual(report["ai_summary"]["mode"],"generated")
+
+class AtlasTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.db=Path(self.tmp.name)/"atlas.sqlite";self.s=Studio(self.db)
+        self.s.nexus_import({"collection":"baseline","files":FILES})
+        self.s.nexus_import({"collection":"candidate","files":[{"path":"app/service.py","text":FILES[0]["text"]},{"path":"app/policy.py","text":"def another(actor, record): return False"},{"path":"doc.md","text":"# Candidate\nReview altered policy."}]})
+        self.s.nexus_import({"collection":"excluded","files":[{"path":"excluded-example.md","text":"Unique violet penguin astronomy guide."}]})
+        self.p=self.s.atlas.save({"name":"Demo Project","description":"Synthetic reference","collections":["baseline","candidate"]})
+    def tearDown(self):self.tmp.cleanup()
+    def ident(self):return {"id":self.p["id"],"revision":self.p["revision"]}
+    def test_project_persistence_and_counts(self):
+        data=Studio(self.db).atlas.list();p=data["projects"][0]
+        self.assertEqual(p["name"],"Demo Project");self.assertEqual(p["files"],6)
+        self.assertEqual(p["collections"],["baseline","candidate"])
+    def test_update_revision_stale_rejected(self):
+        r=self.s.atlas.save({**self.p,"name":"Updated"})
+        self.assertEqual(r["revision"],2)
+        with self.assertRaisesRegex(ValueError,"Project changed"):self.s.atlas.save({**self.p,"name":"Stale"})
+        self.assertEqual(self.s.atlas.list()["projects"][0]["name"],"Updated")
+    def test_metadata_validation(self):
+        for payload in ({"name":""},{"name":"x"*65},{"name":"valid","description":"bad\nline"},{"name":"valid","collections":["excluded","excluded"]},{"name":"valid","collections":["missing"]},{"name":"valid","collections":["baseline","candidate","excluded","missing"]},{"name":"valid","archived":True}):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):self.s.atlas.save(payload)
+    def test_limit(self):
+        for i in range(11):self.s.atlas.save({"name":f"Project {i}","collections":[]})
+        with self.assertRaisesRegex(ValueError,"limit"):self.s.atlas.save({"name":"one more","collections":[]})
+    def test_archive_blocks_analysis_and_restore(self):
+        archived=self.s.atlas.save({**self.p,"archived":True})
+        self.assertTrue(archived["archived"])
+        with self.assertRaisesRegex(ValueError,"Restore"):
+            self.s.atlas_retrieve({**archived,"query":"tenant"})
+        restored=self.s.atlas.save({**archived,"archived":False})
+        self.assertFalse(restored["archived"])
+        self.assertTrue(self.s.atlas_retrieve({**restored,"query":"tenant"})["selected"])
+    def test_archive_removal_only_metadata(self):
+        with self.assertRaises(ValueError):self.s.atlas.remove(self.ident())
+        archived=self.s.atlas.save({**self.p,"archived":True})
+        self.assertTrue(self.s.atlas.remove(archived)["sources_retained"])
+        self.assertEqual(self.s.atlas.list()["projects"],[])
+        self.assertEqual(len(self.s.nexus.rows("baseline")),3)
+    def test_scope_override_ignored(self):
+        r=self.s.atlas_retrieve({**self.ident(),"query":"Unique violet penguin astronomy guide","scope":"nexus:excluded","chat":"unsafe-override"})
+        self.assertEqual(r["mode"],"abstain")
+        self.assertEqual(r["collections"],["baseline","candidate"])
+    def test_scope_citations_and_origins(self):
+        r=self.s.atlas_retrieve({**self.ident(),"query":"tenant validation policy"})
+        self.assertTrue(r["selected"])
+        allowed={x.citation for x in self.s.passages(["baseline","candidate"])}
+        self.assertTrue(all(x["id"] in allowed for x in r["selected"]))
+        self.assertTrue(all(x["title"].startswith(("baseline / ","candidate / ")) for x in r["selected"]))
+    def test_graph_project_isolation(self):
+        g=self.s.atlas_graph({**self.ident(),"collection":"baseline"})
+        self.assertEqual(len(g["nodes"]),3)
+        with self.assertRaisesRegex(ValueError,"outside"):
+            self.s.atlas_graph({**self.ident(),"collection":"excluded"})
+        with self.assertRaisesRegex(ValueError,"outside"):
+            self.s.atlas_source({**self.ident(),"collection":"excluded","path":"excluded-example.md"})
+    def test_graph_source_exact(self):
+        self.assertEqual(self.s.atlas_source({**self.ident(),"collection":"baseline","path":"app/service.py"})["text"],FILES[0]["text"])
+        with self.assertRaises(ValueError): self.s.atlas_source({**self.ident(),"collection":"baseline","path":"../secret.py"})
+    def test_comparison_counts_and_symbol_changes(self):
+        r=self.s.atlas_compare({**self.ident(),"baseline":"baseline","candidate":"candidate"})
+        self.assertEqual(r["counts"],{"added":1,"removed":1,"changed":1,"unchanged":1})
+        changed=next(f for f in r["files"] if f["kind"]=="changed")
+        self.assertEqual(changed["added_symbols"][0]["name"],"another")
+        self.assertEqual(changed["removed_symbols"][0]["name"],"can_access")
+        self.assertNotEqual(changed["before_digest"],changed["after_digest"])
+        self.assertEqual(len(self.s.nexus.rows("baseline")),3)
+    def test_comparison_outside_project(self):
+        for a,b in (("baseline","excluded"),("baseline","baseline"),("missing","candidate")):
+            with self.assertRaises(ValueError):self.s.atlas_compare({**self.ident(),"baseline":a,"candidate":b})
+    def test_last_source_deletion_unlinks_and_bumps_revision(self):
+        only=self.s.atlas.save({"name":"Excluded demo","collections":["excluded"]})
+        row=self.s.nexus.rows("excluded")[0]
+        self.s.nexus_delete({"id":row["id"]})
+        changed=next(p for p in self.s.atlas.list()["projects"] if p["id"]==only["id"])
+        self.assertEqual(changed["collections"],[]);self.assertEqual(changed["revision"],2)
+        self.s.nexus_import({"collection":"excluded","files":[{"path":"new.md","text":"Different data"}]})
+        self.assertEqual(next(p for p in self.s.atlas.list()["projects"] if p["id"]==only["id"])["collections"],[])
+    def test_partial_source_deletion_keeps_membership(self):
+        self.s.nexus_delete({"id":self.s.nexus.rows("baseline")[0]["id"]})
+        p=self.s.atlas.list()["projects"][0]
+        self.assertEqual(p["collections"],["baseline","candidate"]);self.assertEqual(p["revision"],1)
+    def test_empty_project_retrieval_refused(self):
+        p=self.s.atlas.save({"name":"Empty"})
+        with self.assertRaises(ValueError):self.s.atlas_retrieve({**p,"query":"test"})
+    def test_public_forge_actual_source(self):
+        root=Path(__file__).resolve().parent
+        files=[{"path":n,"text":(root/n).read_text(encoding="utf-8")} for n in ("forge_rag.py","forge_vectors.py","forge_hybrid.py","evaluate_hybrid.py")]
+        self.s.nexus_import({"collection":"forge-public","files":files})
+        self.s.nexus_import({"collection":"forge-comparison","files":[{**f,"text":f["text"]+("\n# Atlas synthetic comparison annotation.\n" if f["path"]=="forge_hybrid.py" else "")} for f in files]})
+        p=self.s.atlas.save({"name":"Forge public code","collections":["forge-public","forge-comparison"]})
+        graph=self.s.atlas_graph({**p,"collection":"forge-public"});self.assertEqual(len(graph["nodes"]),4)
+        self.assertIn(("forge_vectors.py","forge_rag.py"),{(e["from"],e["to"]) for e in graph["edges"]})
+        r=self.s.atlas_retrieve({**p,"query":"feature_vector signed feature hashing trigrams"})
+        self.assertIn("forge_vectors.py",r["selected"][0]["title"])
+        c=self.s.atlas_compare({**p,"baseline":"forge-public","candidate":"forge-comparison"})
+        self.assertEqual(c["counts"],{"added":0,"removed":0,"changed":1,"unchanged":3})
+    def test_local_launcher_doctor(self):
+        from forge import doctor
+        self.assertTrue(doctor()["ready"])
 
 if __name__=="__main__":unittest.main()

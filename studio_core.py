@@ -15,6 +15,7 @@ from forge_vectors import HybridIndex, ollama_embeddings
 from evaluate_hybrid import metrics
 from nexus_engine import NexusStore, collection_name, safe_path
 from cortex_engine import scopes, change_report, architecture, running_models
+from atlas_engine import AtlasStore, scoped_rows, project_passages, compare_collections
 
 MAX_DOCS = 20
 MAX_TEXT = 8000
@@ -55,6 +56,7 @@ class Studio:
         self.lock = RLock()
         self.vector_cache = OrderedDict()
         self.nexus=NexusStore(self.db_path)
+        self.atlas=AtlasStore(self.db_path)
         self.builtin = load_corpus(DEFAULT_CORPUS)
         self.cases = json.loads((ROOT / "retrieval_cases.json").read_text(encoding="utf-8"))
         with self.connect() as db:
@@ -201,7 +203,7 @@ class Studio:
                 reports.append({"name":name,"kind":kind,"error":"Model unavailable or incompatible with the embedding task."})
         return {"reports":reports,"threshold":threshold,"dataset":"50 synthetic questions; sample corpus only"}
 
-    def retrieve(self, payload):
+    def retrieve(self, payload, *, source_passages=None, source_epoch=None):
         query = bounded_string(payload.get("query"), "Question", 500)
         scope = payload.get("scope", "all")
         strategy = payload.get("strategy", "hybrid")
@@ -218,8 +220,9 @@ class Studio:
             raise ValueError("Similarity threshold must be 0.10–0.95.")
         if chat_model: require_model(chat_model)
         started = time.perf_counter()
-        epoch=self.nexus.epoch()
-        passages = self.passages(scope)
+        epoch=self.nexus.epoch() if source_epoch is None else source_epoch
+        passages = self.passages(scope) if source_passages is None else source_passages
+        if not passages:raise ValueError("Link a collection containing source passages first.")
         lexical = LexicalIndex(passages).search(query, 5)
         hybrid = self.semantic_index(passages, vector_model, threshold,epoch) if vector_model else HybridIndex(passages, vector_min=threshold)
         vector = hybrid.vector_search(query, 5)
@@ -240,6 +243,29 @@ class Studio:
                 "embedded_passages":getattr(hybrid,"embedded_passages",None),
                 "lexical":[public_match(m) for m in lexical], "vector":[public_match(m) for m in vector],
                 "fused":[public_match(m) for m in fused], "selected":[public_match(m) for m in matches]}
+
+    def atlas_retrieve(self,payload):
+        project,rows,epoch=self.atlas.snapshot(payload)
+        # Ignore client scope/filter overrides. Query only the captured source snapshot.
+        result=self.retrieve({"query":payload.get("query"),"embedding":payload.get("embedding",""),
+                              "strategy":"hybrid","limit":5},source_passages=project_passages(rows),source_epoch=epoch)
+        return {**result,"project":{"id":project["id"],"name":project["name"],"revision":project["revision"]},"collections":project["collections"]}
+
+    def atlas_graph(self,payload):
+        project,rows,_=self.atlas.snapshot(payload)
+        collection=payload.get("collection")
+        return {"collection":collection,**architecture(scoped_rows(project,rows,collection))}
+
+    def atlas_source(self,payload):
+        project,rows,_=self.atlas.snapshot(payload)
+        path=safe_path(payload.get("path"))
+        row=next((r for r in scoped_rows(project,rows,payload.get("collection")) if r["path"]==path),None)
+        if row is None:raise ValueError("Source is not in the selected project collection.")
+        return {"path":path,"text":row["text"]}
+
+    def atlas_compare(self,payload):
+        project,rows,_=self.atlas.snapshot(payload)
+        return compare_collections(project,rows,payload.get("baseline"),payload.get("candidate"))
 
     def cortex_graph(self,payload):
         collection=collection_name(payload.get("collection"))

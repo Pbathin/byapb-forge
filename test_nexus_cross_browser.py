@@ -34,6 +34,24 @@ def main():
                 page.get_by_label("Cortex question").fill("tenant access")
                 page.get_by_role("button",name="Ask selected collections").click()
                 expect(page.get_by_text("Scoped response completed locally.")).to_be_visible()
+                page.get_by_role("link",name="Atlas",exact=True).click()
+                expect(page.get_by_role("heading",name="Atlas Workspace")).to_be_visible()
+                page.get_by_label("Atlas project name").fill("Atlas "+engine)
+                page.get_by_label("Link sample-codebase",exact=True).check()
+                page.get_by_role("button",name="Save project").click()
+                expect(page.get_by_text("Project saved locally.")).to_be_visible()
+                page.get_by_role("button",name="Explore project architecture").click()
+                expect(page.get_by_text("Project architecture loaded.")).to_be_visible()
+                first=page.get_by_role("button",name="Inspect README.md",exact=True)
+                first.focus();page.keyboard.press("ArrowRight")
+                expect(page.get_by_role("button",name="Inspect app/policy.py",exact=True)).to_have_attribute("aria-pressed","true")
+                page.get_by_label("Filter architecture").fill("policy")
+                page.get_by_role("button",name="Inspect app/policy.py",exact=True).click()
+                page.get_by_role("button",name="Inspect indexed source").click()
+                expect(page.get_by_role("heading",name="Indexed source")).to_be_visible()
+                page.get_by_label("Project question").fill("tenant access")
+                page.get_by_role("button",name="Search project evidence").click()
+                expect(page.get_by_text("Project retrieval completed locally.")).to_be_visible()
                 page.get_by_role("link",name="Workflows").click()
                 page.get_by_role("button",name="Execute workflow").click()
                 expect(page.get_by_text("Workflow completed locally.")).to_be_visible()
@@ -44,7 +62,7 @@ def main():
                 expect(page.get_by_text("Response completed locally.")).to_be_visible()
                 for w,h in [(320,568),(390,844),(768,1024)]:
                     page.set_viewport_size({"width":w,"height":h})
-                    for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("cortex","Cortex Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
+                    for route,heading in [("retrieval","RAG Playground"),("neural","Neural Lab"),("documents","Document Library"),("nexus","Nexus Workspace"),("cortex","Cortex Workspace"),("atlas","Atlas Workspace"),("evaluation","Evaluation Lab"),("agents","Agent Lab"),("security","Security Lab")]:
                         page.goto(base+"#"+route)
                         expect(page.get_by_role("heading",name=heading,exact=True)).to_be_visible()
                         # Wait for the hashchange and WebKit's viewport resize layout to settle.
@@ -77,7 +95,7 @@ def main():
                     fresh.close()
                 assert not failures,failures
                 browser.close()
-                print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 27 responsive page checks passed",flush=True)
+                print(f"{engine}: source import/retrieval, keyboard workflow, conversation and 30 responsive page checks passed",flush=True)
         finally:
             server.shutdown();server.server_close();worker.join()
 if __name__=="__main__":main()

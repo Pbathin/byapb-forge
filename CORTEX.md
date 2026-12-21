@@ -91,3 +91,5 @@ With Playwright browsers installed, run `python test_studio_browser.py` and
 `python test_nexus_live.py` includes selective re-embedding, impact model output,
 and local model monitor assertions. Only synthetic source code and public
 model weights are used on the standard public GitHub CI runners.
+
+For saved project membership, project-scoped evidence and explicit collection comparison, see [Atlas v0.7.0](ATLAS.md). Cortex remains the proposed-change impact analysis workspace.

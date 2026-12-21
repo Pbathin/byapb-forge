@@ -220,7 +220,15 @@ class NexusStore:
         file_id=payload.get("id")
         if not isinstance(file_id,str) or not re.fullmatch(r"nexus-[a-f0-9]{32}",file_id):raise ValueError("Invalid source ID.")
         with self.connect() as db:
-            if db.execute("DELETE FROM nexus_files WHERE id=?",(file_id,)).rowcount!=1:raise ValueError("Source not found.")
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT collection FROM nexus_files WHERE id=?",(file_id,)).fetchone()
+            if row is None:raise ValueError("Source not found.")
+            db.execute("DELETE FROM nexus_files WHERE id=?",(file_id,))
+            # Last-source deletion must detach Atlas links atomically. Reusing
+            # the same collection name later must not silently re-link data.
+            if not db.execute("SELECT 1 FROM nexus_files WHERE collection=? LIMIT 1",(row[0],)).fetchone() and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='atlas_members'").fetchone():
+                db.execute("UPDATE atlas_projects SET revision=revision+1 WHERE id IN (SELECT project_id FROM atlas_members WHERE collection=?)",(row[0],))
+                db.execute("DELETE FROM atlas_members WHERE collection=?",(row[0],))
             self.invalidate(db,[file_id])
         return {"deleted":True}
     def summary(self):

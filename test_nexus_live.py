@@ -32,6 +32,15 @@ def main():
         print(json.dumps({"incremental_index":partial["index_storage"],"reused_passages":partial["reused_passages"],"embedded_passages":partial["embedded_passages"]}),flush=True)
         runtime=reopened.cortex_runtime();assert runtime["connected"]
         print(json.dumps({"running_model_count":len(runtime["models"]),"reusable_vectors":runtime["incremental"]["entries"]}),flush=True)
+        root=Path(__file__).resolve().parent
+        paths=["forge_rag.py","forge_vectors.py","forge_hybrid.py","evaluate_hybrid.py"]
+        reopened.nexus_import({"collection":"forge-public","files":[{"path":path,"text":(root/path).read_text()} for path in paths]})
+        project=reopened.atlas.save({"name":"Public Forge source","collections":["forge-public"]})
+        atlas=reopened.atlas_retrieve({"id":project["id"],"revision":project["revision"],"query":"feature_vector signed feature hashing trigrams","embedding":models[0]})
+        assert atlas["embedding"]=="ollama" and atlas["selected"]
+        assert all(x["title"].startswith("forge-public / ") for x in atlas["selected"])
+        assert any("forge_vectors.py" in x["title"] for x in atlas["selected"])
+        print(json.dumps({"atlas_live_real_files":len(paths),"atlas_live_source":atlas["selected"][0]["title"],"atlas_live_embedding":atlas["embedding"],"atlas_live_selected":len(atlas["selected"])}),flush=True)
         report=reopened.benchmark({"models":models})
         assert len(report["reports"])==4 and all("error" not in row for row in report["reports"])
         for row in report["reports"]:

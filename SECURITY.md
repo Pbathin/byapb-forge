@@ -50,3 +50,7 @@ Nexus only accepts explicitly staged browser-provided text/PDF bytes; paths are 
 ## Cortex v0.6.0
 
 Impact analysis uses verified baseline hashes, bounded text and static relationships. It never executes or applies proposed source. Multi-collection retrieval accepts only one to three distinct existing collections. Prior turns are untrusted transient context. Report downloads are explicit plaintext exports; inspect for confidentiality before sharing. The bounded per-source vector cache stores only embeddings and source identifiers; changed/deleted source entries are removed transactionally. Whole-index invalidation and epoch checks prevent stale writes. Explicit clear clears both caches. The model monitor uses a fixed loopback endpoint only after opt-in; no cloud services or telemetry. See [CORTEX.md](CORTEX.md) for limitations.
+
+## Atlas v0.7.0
+
+Atlas stores only project membership metadata referencing existing Nexus collections. Saved metadata revisions reject stale edits and stale analysis requests. Scoped analysis captures project metadata and sources in a single read transaction; caller scope overrides are ignored. Last-source deletion drops collection links transactionally, and same-name recreation requires explicit relinking. Archiving and removing project metadata do not erase source. Project-scoped evidence and comparison exports may contain private information; review before sharing. This is not a user authorization boundary. See [ATLAS.md](ATLAS.md).

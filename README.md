@@ -1,21 +1,24 @@
 # BYAPB Forge
 
-**New in v0.6.0 — Cortex:** [local architecture explorer, change impact analysis, cross-collection conversation, incremental embeddings and engineering reports](CORTEX.md).
+**New in v0.7.0 — Atlas:** [persistent project workspaces, scoped source intelligence, snapshot comparison, architecture navigation and local reports](ATLAS.md).
 
-## New · Nexus Intelligence Studio
+[![Verification](https://github.com/Pbathin/byapb-forge/actions/workflows/verify.yml/badge.svg)](https://github.com/Pbathin/byapb-forge/actions/workflows/verify.yml)
 
-**Forge v0.6.0** adds a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
+## Intelligence Studio
+
+**Forge v0.7.0** provides a local-first interactive AI engineering playground: inspect hybrid retrieval, import plain-text documents, run the synthetic benchmark, trace bounded tool workflows, and test tenant-aware authorization and redaction.
 
 ```sh
-python studio_server.py
+python forge.py doctor
+python forge.py start --open
 ```
 
-Open http://127.0.0.1:8765 on your machine. No install, API key, cloud service or deployment required for default use. [Studio guide and architecture](STUDIO.md). Optional local Ollama models are explicitly opt-in. Neural adds real streamed inference, learned semantic embeddings, bounded model-planned workflows and model evaluation. See [Neural setup, architecture and verification](NEURAL.md). Nexus adds bounded local codebase and Markdown/PDF text intelligence, persistent learned vector indexes, multi-model benchmarking and interactive trace inspection. [Nexus guide](NEXUS.md).
+Open http://127.0.0.1:8765 on your machine. No install, API key, cloud service or deployment required for default use. [Studio guide and architecture](STUDIO.md). Optional local Ollama models are explicitly opt-in. Neural adds real streamed inference, learned semantic embeddings, bounded model-planned workflows and model evaluation. See [Neural setup, architecture and verification](NEURAL.md). Nexus adds bounded local codebase and Markdown/PDF text intelligence, persistent learned vector indexes, multi-model benchmarking and interactive trace inspection. [Nexus guide](NEXUS.md). Cortex adds read-only change impact analysis and local model monitoring. [Cortex guide](CORTEX.md). Atlas organizes indexed sources into local projects, compares explicit snapshots and exports evidence. [Atlas guide](ATLAS.md).
 
 
 **Reusable engineering patterns · Local-first AI · Verifiable examples**
 
-Version 0.2 — Forge II: hybrid retrieval, TypeScript adapters, and durable SQLite.
+Version 0.7 — Atlas: project-scoped intelligence, above the existing reusable utilities.
 
 [MIT License](LICENSE) · Node.js · Python · No dependencies
 
@@ -72,9 +75,7 @@ python forge_rag.py "How should I retry transient errors?" --ollama-model qwen2.
 
 Model download and inference require your own storage and compute. Forge does
 not use a paid API or download any model automatically. The client uses the
-local [Ollama chat API](https://docs.ollama.com/api/chat). The generation
-branch is contract-tested with a mock; a live model was not exercised during
-this release. Citation membership is checked, but claims still require review.
+local [Ollama chat API](https://docs.ollama.com/api/chat). The original utility generation branch is contract-tested with a mock; later Studio releases include separate real-model CI smoke tests. Citation membership is checked, but claims still require review.
 
 ## Hybrid retrieval (Forge II)
 
@@ -86,7 +87,7 @@ python forge_hybrid.py "tenant-scoping authorizing"
 python forge_hybrid.py "tenant-scoping authorizing" --embedding-model nomic-embed-text --chat-model qwen2.5-coder:3b
 ```
 
-Both optional HTTP adapters use loopback and refuse redirects and cloud-name models. No real model was downloaded or executed in verification; HTTP contracts are mocked.
+Both optional HTTP adapters use loopback and refuse redirects and cloud-name models. The original utility adapters use mocked HTTP contracts; later Studio releases include separate live model verification.
 
 ## RAG example
 
@@ -123,7 +124,7 @@ console.log(decision); // { allowed: true, reason: 'permitted' }
 Read the [architecture patterns and decisions](ARCHITECTURE.md) before adapting
 utilities to a real system. All demonstrations are intentionally self-contained.
 
-## Verified baseline
+## Historical Forge II utility baseline
 
 | Local check | Result |
 | --- | --- |

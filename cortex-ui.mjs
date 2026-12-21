@@ -97,7 +97,7 @@ export function cortexLab(resultView){
         if(e.type==='retrieval')conversationOut.replaceChildren(panel('Selected evidence',e.result.selected.length+' ranked passages across selected sources.',...e.result.selected.map(x=>el('p',{class:'muted'},x.title+' · '+x.id))),el('pre',{class:'answer draft-text','aria-label':'Provisional response'}));
         if(e.type==='delta')conversationOut.lastElementChild?.append(document.createTextNode(e.text));
         if(e.type==='final'){
-          const r=e.result;conversationOut.replaceChildren(resultView(r),el('div',{class:'metrics metrics-three'},metric('Index construction',r.index_storage),metric('Reused in index',r.reused_passages),metric('Embedded in index',r.embedded_passages)));
+          const r=e.result;conversationOut.replaceChildren(resultView(r),el('div',{class:'metrics metrics-three'},metric('Index construction',r.index_storage),metric('Reused in index',r.reused_passages??'—'),metric('Embedded in index',r.embedded_passages??'—')));
           turns=[...turns,{question:r.query,answer:r.answer.slice(0,2000)}].slice(-4);drawHistory();conversationStatus.replaceChildren(alert('Scoped response completed locally.','success'));
         }
       },ctrl.signal);

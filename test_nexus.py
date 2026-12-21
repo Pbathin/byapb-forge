@@ -251,6 +251,21 @@ class CortexTests(unittest.TestCase):
             self.assertEqual(changed.storage,"incremental reuse");self.assertGreater(changed.reused_passages,0)
             self.assertEqual(len(calls),changed.embedded_passages);self.assertLess(len(calls),len(p))
             self.assertTrue(all("policy.py" in x for x in calls))
+    def test_retrieval_index_metrics(self):
+        self.s.allow_ollama=True
+        q={"query":"tenant validation","scope":"nexus:architecture","embedding":"test"}
+        with patch("studio_core.require_model",return_value={"name":"test","digest":"abc"}),patch("studio_core.ollama_embeddings",return_value=feature_embeddings):
+            first=self.s.retrieve(q)
+            self.assertEqual(first["reused_passages"],0)
+            self.assertEqual(first["embedded_passages"],first["corpus_size"])
+            self.s.nexus_import({"collection":"architecture","files":[{"path":"app/policy.py","text":"def can_access(actor, record): return False"}]})
+            again=Studio(self.db,True).retrieve(q)
+            self.assertEqual(again["index_storage"],"incremental reuse")
+            self.assertGreater(again["reused_passages"],0)
+            self.assertGreater(again["embedded_passages"],0)
+            self.assertEqual(again["reused_passages"]+again["embedded_passages"],again["corpus_size"])
+        offline=self.s.retrieve({"query":"tenant validation","scope":"nexus:architecture"})
+        self.assertIsNone(offline["reused_passages"]);self.assertIsNone(offline["embedded_passages"])
     def test_delete_erases_removed_source_vectors(self):
         self.s.allow_ollama=True
         with patch("studio_core.require_model",return_value={"name":"test","digest":"abc"}),patch("studio_core.ollama_embeddings",return_value=feature_embeddings):

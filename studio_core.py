@@ -236,6 +236,8 @@ class Studio:
         return {**response, "query":query, "strategy":strategy, "corpus_size":len(passages),
                 "embedding":"ollama" if vector_model else "hashed features", "threshold":threshold, "embedding_model":vector_model or None, "index_storage":getattr(hybrid,"storage","in-memory"),
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+                "reused_passages":getattr(hybrid,"reused_passages",None),
+                "embedded_passages":getattr(hybrid,"embedded_passages",None),
                 "lexical":[public_match(m) for m in lexical], "vector":[public_match(m) for m in vector],
                 "fused":[public_match(m) for m in fused], "selected":[public_match(m) for m in matches]}
 
@@ -260,13 +262,13 @@ class Studio:
             if not self.allow_ollama:raise ValueError("Local Ollama is disabled.")
             require_model(model)
             # Only bounded static findings are sent to the local model, not proposed source text.
-            snapshot={k:report[k] for k in ("path","changed","added_lines","removed_lines","parser_before","parser_after","notice")}
-            for k in ("affected","added_symbols","removed_symbols","added_dependencies","removed_dependencies"):
-                snapshot[k]=report[k][:12]
-                snapshot[k+"_total"]=len(report[k])
-            evidence=[{"id":"impact-1:L1-L1","title":"Static change report (bounded summary)","text":json.dumps(snapshot,ensure_ascii=False)}]
+            facts=[f"Changed source: {report['path']}. Added lines: {report['added_lines']}. Removed lines: {report['removed_lines']}."]
+            facts.append("Review candidates: "+(", ".join(f"{x['path']} (imports {x['via']}, depth {x['distance']})" for x in report["affected"][:6]) or "none identified")+f". Total candidates: {len(report['affected'])}.")
+            facts.append("Removed symbols: "+(", ".join(x["name"] for x in report["removed_symbols"][:6]) or "none")+f". Total removed: {len(report['removed_symbols'])}.")
+            facts.append("Static analysis only; no runtime behavior or tests verified.")
+            evidence=[{"id":"impact-1:L1-L1","title":"Static change report","text":" ".join(facts)[:2200]}]
             base={"mode":"extractive","answer":"Static findings only; review all affected candidates and run tests.","citations":["impact-1:L1-L1"],"evidence":evidence}
-            question="Summarize candidate review areas from the static report. Do not claim runtime breakage, verified behavior, or executed tests."
+            question="Which potential dependent files should be reviewed after this change?"
             for event in grounded_events(base,question,model):
                 if event["type"]=="final":
                     report["ai_summary"]={k:event["result"].get(k) for k in ("mode","answer","citations","generation")}

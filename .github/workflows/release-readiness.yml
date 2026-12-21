@@ -1,0 +1,57 @@
+name: Release readiness (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+concurrency:
+  group: forge-release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portability:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: CLI readiness
+        run: python forge.py doctor --json
+      - name: Public-source smoke
+        run: python release_smoke.py
+      - name: Node tests
+        run: node --test forge.test.mjs forge-v2.test.mjs
+      - name: Optional PDF test dependency
+        run: python -m pip install pypdf
+      - name: Python tests
+        run: python -m unittest -q test_forge_rag.py test_forge_vectors.py test_studio.py test_neural.py test_nexus.py
+      - name: Install optional browser dependencies
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Capture actual public-source workspace
+        if: runner.os == 'Linux'
+        run: |
+          python capture_release.py --output screenshots
+          python -c "from pathlib import Path; p=list(Path('screenshots').glob('*.png')); assert len(p)==6 and sum(f.stat().st_size for f in p)<=3_000_000, 'Screenshot count or storage cap exceeded'"
+      - name: Downloadable screenshots (public repo only, one day)
+        if: runner.os == 'Linux' && github.event.repository.private == false
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: forge-release-screenshots
+          path: screenshots/*.png
+          retention-days: 1
+          if-no-files-found: error

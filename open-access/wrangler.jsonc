@@ -1,0 +1,15 @@
+{
+  "name": "byapb-forge-open-access",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-21",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{"pattern": "forge.labs.byapb.com", "custom_domain": true}],
+  "assets": {"directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/api"]},
+  "ai": {"binding": "AI"},
+  "vars": {"PUBLIC_ORIGIN": "https://forge.labs.byapb.com", "AI_ENABLED": "false"},
+  "durable_objects": {"bindings": [{"name": "BUDGET", "class_name": "DailyBudget"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["DailyBudget"]}],
+  "ratelimits": [{"name": "RATE_LIMIT", "namespace_id": "684721", "simple": {"limit": 3, "period": 60}}],
+  "observability": {"enabled": false}
+}

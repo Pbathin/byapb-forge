@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f7f5">
+<title>Forge / Open Access — BYAPB Intelligence Studio</title>
+<meta name="description" content="Explore a public synthetic codebase, inspect evidence, trace system boundaries, and experiment with bounded AI inference in BYAPB Forge.">
+<link rel="canonical" href="https://forge.labs.byapb.com/"><link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to workspace</a>
+<header class="bar"><a class="brand" href="/" aria-label="Forge home"><span class="mark">F<span>.</span></span><strong>forge<span>.</span></strong><span class="brand-label">OPEN ACCESS</span></a><div class="bar-right"><span class="availability" id="availability">Checking AI</span><a class="small-link" href="https://byapb.com">BYAPB ↗</a></div></header>
+<div class="shell">
+<aside class="sidebar" aria-label="Workspace navigation">
+  <div class="side-top"><p class="eyebrow">INTELLIGENCE STUDIO</p><nav aria-label="Workspace">
+    <a href="#investigate" class="nav-link" aria-current="location"><span aria-hidden="true">◈</span> Investigate</a>
+    <a href="#architecture" class="nav-link"><span aria-hidden="true">⌘</span> Architecture</a>
+    <a href="#sources" class="nav-link"><span aria-hidden="true">▤</span> Sources</a>
+  </nav></div>
+  <div class="side-bottom"><div class="signal"><span></span> Public sandbox</div><p>Original synthetic sources. No uploads, accounts or private data.</p><a href="https://github.com/Pbathin/byapb-forge/releases/tag/v1.0.0">Local Forge v1.0 ↗</a></div>
+</aside>
+<main id="main">
+<section class="hero" id="investigate" aria-labelledby="hero-title">
+ <div><p class="eyebrow"><span class="chip-dot"></span> SYNTHETIC ENGINEERING LAB</p><h1 id="hero-title">Understand the<br>system<span>.</span></h1><p class="hero-copy">Follow an engineering question from source evidence to a grounded explanation. Explore a sample multi-tenant service without installing anything.</p></div>
+ <div class="hero-art" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><div class="orbit three"></div><div class="core"><span>F.</span></div><i class="node n1"></i><i class="node n2"></i><i class="node n3"></i></div>
+</section>
+<div class="metric-strip"><div><span>Corpus</span><strong>6 <small>sources</small></strong></div><div><span>Guided investigations</span><strong>5 <small>scenarios</small></strong></div><div><span>Data boundary</span><strong>Public <small>only</small></strong></div></div>
+<section class="workspace" aria-labelledby="investigation-title">
+<div class="section-head"><div><p class="eyebrow">01 / INVESTIGATE</p><h2 id="investigation-title">Choose a question</h2></div><span class="subtle">Select a guided scenario</span></div>
+<div class="work-grid">
+<div class="scenarios" id="scenarios" aria-label="Investigation scenarios"></div>
+<div class="panel result"><div class="panel-meta"><span id="mode-label" class="tag">OFFLINE EVIDENCE</span><span class="subtle" id="source-count"></span></div><h3 id="question"></h3><div class="answer" id="answer" aria-live="polite"></div><div class="action-row"><button id="infer" class="primary" type="button" disabled>Run live AI <span aria-hidden="true">↗</span></button><button id="offline" class="secondary" type="button">Show evidence</button></div><p class="status" role="status" id="status">Checking model availability…</p><p class="note">Only the selected public scenario is sent to Cloudflare when live AI is run. AI references are checked for source membership, not factual correctness.</p></div>
+</div>
+<div class="panel evidence"><div class="section-head"><h3>Source evidence</h3><span class="subtle">Read the actual sample code</span></div><div id="evidence"></div></div>
+</section>
+<section class="workspace" id="architecture" aria-labelledby="architecture-title"><div class="section-head"><div><p class="eyebrow">02 / TRACE</p><h2 id="architecture-title">Architecture</h2></div><span class="subtle">Static dependency map</span></div><div class="panel graph"><p>Follow the request handler into the identity, data and authorization boundaries.</p><div class="graph-layout"><button class="graph-node root-node" data-source="S4">Request handler <small>handler.ts</small></button><div class="connector" aria-hidden="true"></div><div class="graph-children"><button class="graph-node" data-source="S1">Identity <small>auth.ts</small></button><button class="graph-node" data-source="S3">Data <small>repository.ts</small></button><button class="graph-node" data-source="S2">Authorization <small>policy.ts</small></button></div></div><div id="graph-detail" class="graph-detail" aria-live="polite"></div></div></section>
+<section class="workspace" id="sources" aria-labelledby="sources-title"><div class="section-head"><div><p class="eyebrow">03 / EXPLORE</p><h2 id="sources-title">Source explorer</h2></div><span class="subtle">Search runs in your browser</span></div><div class="panel"><label for="search">Filter source evidence</label><input id="search" type="search" placeholder="Try tenant, session, or audit…" maxlength="120" autocomplete="off"><div id="search-count" role="status" class="subtle"></div><div id="source-list" class="source-list"></div></div></section>
+<footer><span>byapb. / Software engineering × AI</span><div><a href="https://github.com/Pbathin/byapb-forge">Source code ↗</a><a href="https://github.com/Pbathin/byapb-forge/releases/tag/v1.0.0">Local edition ↗</a></div></footer>
+</main></div>
+</body></html>
